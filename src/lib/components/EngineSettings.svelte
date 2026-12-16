@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ApiError } from '#lib/api.ts';
 	import GpuCard from './GpuCard.svelte';
 	import Icon from './Icon.svelte';
 	import Progress from './Progress.svelte';
@@ -9,9 +10,11 @@
 
 	const status = $derived(engine.status);
 	// the engine waiting for confirmation
-	let confirming = $state<EngineName | null>(null);
+	let confirming = $state<{ engine: EngineName; installed: boolean } | null>(null);
 	const install = $derived(status?.download);
-	const busy = $derived(!!install && installing(install));
+	let requesting = $state(false);
+	let problem = $state<{ engine: EngineName; storage: boolean; text: string } | null>(null);
+	const busy = $derived(requesting || (!!install && installing(install)));
 
 	const choices = $derived(
 		(status?.engines ?? []).toSorted(
@@ -38,22 +41,49 @@
 			? install
 			: undefined;
 
-	function use(choice: EngineChoice) {
-		act(async () => {
-			// a different engine may have been picked while paused
+	async function use(choice: EngineChoice) {
+		if (busy) return;
+		requesting = true;
+		problem = null;
+		try {
 			if (status?.engine !== choice.engine || install?.state === 'failed')
 				await engine.select(choice.engine);
 			if (!onDisk(choice)) await engine.download();
-		});
+		} catch (err) {
+			const storage = err instanceof ApiError && err.status === 507;
+			let text = (err as Error).message;
+			if (storage) {
+				// engine status doesn't include the space needed to unpack it
+				const values = text.match(/([\d.]+) GB of free disk space, and ([\d.]+) GB is free/);
+				if (values) {
+					const extra = Number(values[1]) - Number(values[2]);
+					text =
+						`Installation needs ${values[1]} GB. You have ${values[2]} GB free. ` +
+						(extra > 0
+							? `Free up about ${extra.toFixed(1)} GB and retry.`
+							: 'Free up more space and retry.');
+				}
+			}
+			problem = { engine: choice.engine, storage, text };
+		} finally {
+			requesting = false;
+		}
 	}
 
 	async function remove(choice: EngineChoice) {
+		const deleting = confirming?.installed;
 		confirming = null;
 		await act(async () => {
-			if (install?.state === 'downloading') await engine.pause();
+			if (deleting) {
+				if (status?.installed?.engine !== choice.engine || engine.running === choice.engine || busy)
+					return;
+			} else {
+				if (installOf(choice.engine)?.state === 'downloading') await engine.pause();
+				if (status?.installed || installOf(choice.engine)?.state !== 'paused') return;
+			}
 			const freed = await engine.delete();
 			toasts.show(
-				status?.installed?.engine === choice.engine
+				deleting
 					? `Deleted ${choice.label}, ${size(freed)} freed`
 					: `Discarded ${choice.label} download, ${size(freed)} freed`
 			);
@@ -113,25 +143,49 @@
 		{#each choices as choice (choice.engine)}
 			{@const live = engine.running === choice.engine}
 			{@const own = installOf(choice.engine)}
+			{@const issue = problem?.engine === choice.engine ? problem : null}
 			{@const installed = status.installed?.engine === choice.engine && choice.download > 0}
 			<article class:live aria-label={choice.label}>
 				<div class="description">
 					<h5>{choice.label}</h5>
 					<p class="muted">{choice.unavailable ?? about[choice.engine]}</p>
 				</div>
-				{#if confirming === choice.engine}
+				{#if confirming?.engine === choice.engine}
 					<p class="ask">
 						{installed
 							? `Delete ${choice.label} and any partial engine downloads? Models will use the CPU.`
-							: status.installed
-								? `Discard ${choice.label} download? This also removes ${engine.label(status.installed.engine)} from disk.`
-								: `Discard the ${choice.label} download?`}
+							: `Discard the ${choice.label} download?`}
 					</p>
 					<div class="actions">
 						<button class="plate ghost" onclick={() => (confirming = null)}>Cancel</button>
 						<button class="plate danger" onclick={() => remove(choice)}
 							>{installed ? 'Delete' : 'Discard'}</button
 						>
+					</div>
+				{:else if issue || own?.state === 'failed'}
+					<div class="actions">
+						<button class="plate ghost" disabled={busy} onclick={() => use(choice)}
+							><Icon name="reset" />Retry</button
+						>
+						{#if issue?.storage}
+							<button
+								class="icon-button"
+								aria-label="Dismiss storage warning"
+								onclick={() => (problem = null)}><Icon name="close" /></button
+							>
+						{/if}
+					</div>
+					<div class="problem" role="alert">
+						{#if !issue && engine.lastProgress?.engine === choice.engine}
+							<span class="mono-label muted"
+								>{size(engine.lastProgress.done)} / {size(engine.lastProgress.total)}</span
+							>
+						{/if}
+						<strong>{issue?.storage ? 'Not enough storage' : 'Download failed'}</strong>
+						<p>
+							{issue?.text ??
+								(own?.state === 'failed' ? own.reason : 'Check your connection and try again.')}
+						</p>
 					</div>
 				{:else if own?.state === 'downloading' || own?.state === 'paused'}
 					<div class="actions">
@@ -144,19 +198,23 @@
 							>
 						{:else}
 							<button
-								class="icon-button"
+								class="plate ghost"
 								title="Resume download"
 								aria-label="Resume {choice.label} download"
-								onclick={() => use(choice)}><Icon name="play" /></button
+								onclick={() => use(choice)}><Icon name="play" />Resume</button
 							>
 						{/if}
-						<span class="divider"></span>
-						<button
-							class="icon-button delete"
-							aria-label="Discard {choice.label} download"
-							title="Discard"
-							onclick={() => (confirming = choice.engine)}><Icon name="trash" /></button
-						>
+						<!-- the current daemon's discard also deletes the installed engine -->
+						{#if !status.installed}
+							<span class="divider"></span>
+							<button
+								class="icon-button delete"
+								aria-label="Discard {choice.label} download"
+								title="Discard"
+								onclick={() => (confirming = { engine: choice.engine, installed })}
+								><Icon name="trash" /></button
+							>
+						{/if}
 					</div>
 					<div class="progress"><Progress download={own} /></div>
 				{:else if own?.state === 'unpacking' || own?.state === 'checking'}
@@ -164,16 +222,20 @@
 						<span class="spin"></span>
 						{own.state === 'unpacking' ? 'Unpacking…' : 'Checking it runs here…'}
 					</span>
-				{:else if own?.state === 'failed'}
-					<p class="error">{own.reason}</p>
-					<button class="plate" disabled={busy} onclick={() => use(choice)}>Try again</button>
 				{:else if !choice.unavailable}
 					<div class="actions">
 						{#if !live}
 							{#if choice.download}
 								<span class="mono-label muted">{size(choice.download)}</span>
+							{:else if choice.engine === 'cpu'}
+								<span class="mono-label muted">Included with Tiles</span>
 							{/if}
-							<button class="plate" disabled={busy} onclick={() => use(choice)}>
+							<button
+								class="plate"
+								class:ghost={!installed && choice.download > 0}
+								disabled={busy}
+								onclick={() => use(choice)}
+							>
 								{#if installed || !choice.download}Use{:else}<Icon name="download" />Download{/if}
 							</button>
 						{/if}
@@ -183,7 +245,8 @@
 								aria-label="Delete {choice.label}"
 								title="Delete"
 								disabled={busy}
-								onclick={() => (confirming = choice.engine)}><Icon name="trash" /></button
+								onclick={() => (confirming = { engine: choice.engine, installed })}
+								><Icon name="trash" /></button
 							>
 						{/if}
 						{#if live}
@@ -262,6 +325,12 @@
 		background-color: var(--steel);
 		clip-path: var(--cut-right);
 	}
+	article:not(.live) .plate.ghost {
+		min-width: 118px;
+	}
+	section :global(.gpu svg) {
+		color: var(--bone);
+	}
 	.description {
 		flex: 1 1 184px;
 		min-width: 0;
@@ -309,16 +378,11 @@
 		min-width: 0;
 	}
 	.ask,
-	.error {
+	.problem {
 		flex-basis: 100%;
 	}
 	.wait {
 		gap: var(--space-8);
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.live:not(:hover, :focus-within) .delete {
-			opacity: 0;
-		}
 	}
 	@media (max-width: 520px) {
 		article {

@@ -11,15 +11,16 @@
 	--ash: #d4d4d8;
 	--slate: #b2b3bd;
 	--rule: #303136;
-	--edge: rgba(255, 255, 255, 0.2); /* a rule that's hovered or holds focus */
+	--edge: #46484f; /* a rule that's hovered or holds focus */
 	--alert: #ff9083;
+	--success: #76dfad;
+	--warning: #ffca70;
+	--scrim: rgb(34 35 37 / 0.3);
 	/* a small part raised off the surface, lit along its top edge */
 	--shadow-raised:
 		inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.55),
 		0 2px 6px -1px rgb(0 0 0 / 0.45);
-	/* under what sits above the page, dialogs, composer and chamfered popovers */
-	--shadow-float: 0 3px 6px rgb(0 0 0 / 0.45);
-	--shadow-drop: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45));
+	--shadow-float: 0 4px 12px -4px rgb(0 0 0 / 0.2);
 
 	/* code gets colours of its own, pale enough to sit beside the signal */
 	--code-text: var(--ash);
@@ -81,7 +82,8 @@
 	--fade: 28px;
 
 	--rail: 56px;
-	--sidebar: clamp(248px, 24vw, 320px);
+	--sidebar: 320px;
+	--settings-sidebar: 400px;
 	--header: 53px;
 	--thread: 720px;
 

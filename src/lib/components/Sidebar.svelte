@@ -195,7 +195,7 @@
 								}}
 							>
 								<span>{option.label}</span>
-								{#if filter === option.value}<Icon name="check" size={12} />{/if}
+								{#if filter === option.value}<Icon name="check" />{/if}
 							</button>
 						{/each}
 					</div>
@@ -229,7 +229,7 @@
 								}}
 							>
 								<span>{option}</span>
-								{#if sort === option}<Icon name="check" size={12} />{/if}
+								{#if sort === option}<Icon name="check" />{/if}
 							</button>
 						{/each}
 					</div>
@@ -269,9 +269,18 @@
 				</section>
 			{:else}
 				{#if !sessions.reason && filter !== 'all'}
-					<p class="muted">
-						{filter === 'generating' ? 'No generating chats' : 'No idle chats'}
-					</p>
+					<div class="empty">
+						<Icon name="filter" size={20} />
+						<strong>No matching chats</strong>
+						<p class="muted" role="status">
+							{filter === 'generating'
+								? 'No chats are generating a response right now.'
+								: 'No chats are idle right now.'}
+						</p>
+						<button class="plate" onclick={() => (filter = 'all')}
+							><Icon name="close" />Clear filter</button
+						>
+					</div>
 				{/if}
 			{/each}
 		</div>
@@ -370,12 +379,12 @@
 	}
 	.dropdown {
 		position: absolute;
-		top: calc(100% + 6px);
-		left: 50%;
-		translate: -50% 0;
+		top: calc(100% + 12px);
+		right: 0;
 		z-index: 30;
-		min-width: 132px;
-		padding: var(--space-4);
+		width: 208px;
+		max-width: calc(var(--sidebar) - 112px);
+		padding: 7px;
 		display: grid;
 		gap: 0;
 	}
@@ -383,9 +392,7 @@
 		width: 100%;
 		justify-content: space-between;
 		gap: var(--space-8);
-		padding: 6px 10px;
-		font-size: var(--fs-body);
-		line-height: var(--lh-small);
+		padding: var(--space-8) var(--space-12);
 	}
 	.dropdown .nav-item :global(svg) {
 		color: var(--slate);
@@ -455,12 +462,19 @@
 		position: relative;
 	}
 
-	.chat:hover:not(.on)::before {
-		content: '';
-		position: absolute;
-		inset: 30% auto 30% 0;
-		width: 2px;
-		background-color: var(--signal);
+	.empty {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-8);
+		text-align: center;
+		padding: var(--space-24) var(--space-8);
+	}
+	.empty p {
+		padding: 0;
+		line-height: var(--lh-small);
+	}
+	.empty button {
+		margin-top: var(--space-8);
 	}
 
 	.chat span:first-child {

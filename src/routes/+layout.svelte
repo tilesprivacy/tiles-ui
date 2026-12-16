@@ -311,9 +311,16 @@
 		container-type: inline-size;
 	}
 
-	/* responsive chat thread & composer width: 720px default, scaling up to 1000px */
-	main.chat > :global(section) {
-		--thread: clamp(720px, calc(100cqi - 336px), 1000px);
+	/* match the desktop reference while leaving small windows room to type */
+	@media (min-width: 768px) {
+		main.chat > :global(section) {
+			--thread: clamp(420px, calc(100cqi * 720 / 1064), 1000px);
+		}
+		@supports (width: round(up, 1px, 1px)) {
+			main.chat > :global(section) {
+				--thread: clamp(420px, round(up, 100cqi * 720 / 1064, 1px), 1000px);
+			}
+		}
 	}
 
 	.header-space {
@@ -323,7 +330,7 @@
 		padding-top: 36px;
 	}
 	.actions {
-		--action-top: calc(var(--header) - var(--hairline) + var(--space-24));
+		--action-top: calc(var(--header) + var(--space-24));
 		--action-right: var(--space-24);
 		display: flex;
 		gap: var(--space-8);
@@ -333,7 +340,7 @@
 		z-index: 6;
 	}
 	/* give the buttons a row when the messages would run underneath */
-	@container (width < 944px) {
+	@container (width < 648px) {
 		.actions {
 			--action-right: var(--space-12);
 			position: relative;
@@ -349,13 +356,12 @@
 	.privacy-wrap {
 		position: relative;
 	}
-	.secure-button,
-	.secure-button:hover:not(:disabled) {
-		color: var(--signal);
+	.secure-button:not(:hover, [aria-expanded='true']) {
+		color: var(--bone);
 	}
 	.privacy-card {
 		position: absolute;
-		top: calc(100% + 10px);
+		top: calc(100% + 12px);
 		right: 0;
 		width: min(370px, calc(100vw - 76px));
 		padding: var(--space-16);

@@ -174,7 +174,14 @@
 						<span class="mono-label">{result.kind}</span>
 					</Command.Item>
 				{:else}
-					<p class="muted" role="status">{loading ? 'Searching messages…' : 'No matches found'}</p>
+					{#if loading}
+						<p class="muted" role="status">Searching messages…</p>
+					{:else if needle}
+						<div class="empty" role="status">
+							<strong>No results for “{query.trim()}”</strong>
+							<span class="muted">Check your spelling or try a different search term.</span>
+						</div>
+					{/if}
 				{/each}
 			</Command.Viewport>
 		</Command.List>
@@ -220,7 +227,17 @@
 		gap: var(--space-12);
 	}
 	dialog::backdrop {
-		background: transparent;
+		background: var(--scrim);
+	}
+	.empty {
+		display: grid;
+		gap: var(--space-4);
+		padding: var(--space-24) var(--space-12);
+		text-align: center;
+		overflow-wrap: anywhere;
+	}
+	.empty span {
+		font-size: var(--fs-body);
 	}
 	header,
 	.query,
@@ -282,7 +299,7 @@
 		color: var(--slate);
 	}
 	dialog :global(.nav-item:hover) {
-		background: var(--lift);
+		background: var(--steel);
 	}
 	dialog :global(.nav-item:active:not(:disabled)) {
 		background: var(--lift);

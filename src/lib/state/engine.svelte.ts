@@ -17,6 +17,7 @@ class Engine {
 	status = $state<EngineStatus | null>(null);
 	reason = $state('');
 	#following = false;
+	lastProgress = $state<Extract<EngineInstall, { state: 'downloading' | 'paused' }> | null>(null);
 
 	// the GPU models run on, the NVIDIA one first
 	gpu = $derived(
@@ -76,6 +77,8 @@ class Engine {
 	}
 
 	#set(install: EngineInstall) {
+		if (install.state === 'downloading' || install.state === 'paused') this.lastProgress = install;
+		else if (install.state === 'done' || install.state === 'idle') this.lastProgress = null;
 		if (this.status) this.status.download = install;
 	}
 

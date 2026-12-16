@@ -347,7 +347,7 @@
 	}
 	@media (min-width: 768px) {
 		dialog.showNav {
-			grid-template-columns: var(--sidebar) minmax(0, 1fr);
+			grid-template-columns: min(var(--settings-sidebar), 40vw) minmax(0, 1fr);
 		}
 		nav {
 			grid-row: 1 / 3;

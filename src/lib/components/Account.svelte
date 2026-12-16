@@ -24,6 +24,8 @@
 	} = $props();
 	let handle = $state('');
 	let editing = $state(false);
+	let confirmSignOut = $state<HTMLDialogElement>();
+	let signingOut = $state(false);
 	let field = $state<HTMLInputElement>();
 	const account = $derived(tiles.account);
 	const initial = $derived(account?.nickname.charAt(0).toUpperCase() ?? '?');
@@ -57,10 +59,17 @@
 	}
 
 	async function signOut() {
+		if (signingOut) return;
+		confirmSignOut?.close();
+		signingOut = true;
 		try {
 			await tiles.signOut();
+			editing = false;
+			error = '';
 		} catch (err) {
 			toasts.show((err as Error).message);
+		} finally {
+			signingOut = false;
 		}
 	}
 </script>
@@ -83,6 +92,17 @@
 				>
 			</div>
 		</div>
+		{#if label === 'Atmosphere'}
+			<button
+				class="plate"
+				disabled={signingOut}
+				aria-label="Sign out of Atmosphere"
+				onclick={(e) => {
+					e.currentTarget.focus();
+					confirmSignOut?.showModal();
+				}}>Sign out</button
+			>
+		{/if}
 	</div>
 {/snippet}
 
@@ -96,6 +116,22 @@
 			<h2 class="mono-label muted">Atmosphere Account <Info text={accountInfo.atmosphere} /></h2>
 			{#if tiles.atproto}
 				{@render identity('@' + tiles.atproto.handle, tiles.atproto.did, 'Atmosphere')}
+				<dialog
+					class="confirmation"
+					bind:this={confirmSignOut}
+					aria-labelledby="sign-out-title"
+					aria-describedby="sign-out-details"
+				>
+					<h3 id="sign-out-title">Sign out of Atmosphere?</h3>
+					<p id="sign-out-details">
+						Your Tiles account and local chats will stay on this device. You’ll need to reconnect to
+						share a chat.
+					</p>
+					<div>
+						<button class="plate ghost" onclick={() => confirmSignOut?.close()}>Cancel</button>
+						<button class="plate" onclick={signOut}>Sign out</button>
+					</div>
+				</dialog>
 			{:else if signIn}
 				<div class="card pending" role="status">
 					<span class="spin"></span>
@@ -116,10 +152,17 @@
 						id={inline ? 'settings-handle' : 'popup-handle'}
 						bind:this={field}
 						bind:value={handle}
+						oninput={() => (error = '')}
 						placeholder="alice.bsky.social"
 						spellcheck="false"
 						autocapitalize="off"
 					/>
+					{#if error}
+						<div role="alert">
+							<b class="error">Couldn’t connect to Atmosphere</b>
+							<p class="muted">Check your handle and internet connection, then try again.</p>
+						</div>
+					{/if}
 					<div class="buttons">
 						<button
 							class="plate ghost"
@@ -129,7 +172,9 @@
 								error = '';
 							}}>Cancel</button
 						>
-						<button class="plate primary" disabled={!handle.trim()}>Connect</button>
+						<button class="plate primary" disabled={!handle.trim()}
+							>{error ? 'Try again' : 'Connect'}</button
+						>
 					</div>
 				</form>
 			{:else}
@@ -150,15 +195,9 @@
 					</div>
 				</div>
 			{/if}
-			{#if error && !tiles.atproto}<p class="error" role="alert">{error}</p>{/if}
 		</section>
 		<footer>
 			{@render children?.()}
-			{#if tiles.atproto}<button
-					class="plate primary"
-					aria-label="Sign out of Atmosphere"
-					onclick={signOut}>Sign Out</button
-				>{/if}
 		</footer>
 	{/if}
 {/snippet}
@@ -269,7 +308,7 @@
 		margin-top: 2px;
 	}
 	.identifier input {
-		font: 500 var(--fs-mono)/var(--lh-mono) var(--font-mono);
+		font: 500 var(--fs-label)/var(--lh-label) var(--font-mono);
 		color: var(--slate);
 		letter-spacing: var(--tracking-chip);
 		border: 0;

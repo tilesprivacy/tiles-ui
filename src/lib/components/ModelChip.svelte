@@ -123,7 +123,7 @@
 		max-width: 100%;
 		padding: var(--space-8) var(--space-12);
 		gap: var(--space-8);
-		border: var(--hairline) solid var(--rule);
+		border: 0;
 		font: 600 var(--fs-read) / var(--lh-read) var(--font-ui);
 		color: var(--bone);
 		cursor: pointer;

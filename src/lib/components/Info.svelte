@@ -6,7 +6,7 @@
 
 <button type="button" class="info" aria-label={text}>
 	<Icon name="info" />
-	<span class="tip" aria-hidden="true">{text}</span>
+	<span class="tip chat-popover" aria-hidden="true">{text}</span>
 </button>
 
 <style>
@@ -27,16 +27,6 @@
 		align-items: center;
 		z-index: 1;
 		padding: var(--space-12);
-		border: var(--hairline) solid var(--rule);
-		background: linear-gradient(
-			-45deg,
-			transparent calc(var(--chamfer) * 0.707 - 1px),
-			var(--rule) calc(var(--chamfer) * 0.707 - 1px),
-			var(--rule) calc(var(--chamfer) * 0.707),
-			var(--steel) calc(var(--chamfer) * 0.707)
-		);
-		color: var(--bone);
-		clip-path: var(--cut-right);
 		font: 400 var(--fs-body)/var(--lh-small) var(--font-ui);
 		letter-spacing: normal;
 		text-transform: none;

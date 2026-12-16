@@ -41,7 +41,7 @@
 
 {#if conversation}
 	<section aria-label={title} style:--composer-height="{composerHeight}px">
-		<Thread turns={conversation.turns} onretry={(text) => conversation?.send(text)} />
+		<Thread turns={conversation.turns} onretry={() => conversation?.retry()} />
 		<div class="bottom" bind:clientHeight={composerHeight}>
 			<Composer
 				draft={id}

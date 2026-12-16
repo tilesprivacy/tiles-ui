@@ -172,13 +172,13 @@
 						/>
 						<button class="plate primary" disabled={busy}>
 							{#if busy}<span class="spin"></span>{:else}<Icon name="user" />{/if}
-							Create a Local Account
+							Create a local account
 						</button>
 						<p class="mono-label muted">Local-only identity · No cloud sign-up</p>
 					</form>
 				{:else if step === 2}
 					<header>
-						<h1>Connect Atmosphere Account</h1>
+						<h1>Connect your Atmosphere account</h1>
 						<p>
 							Sign in with your Bluesky or AT Protocol handle to share chats later. You can do this
 							any time.
@@ -194,6 +194,7 @@
 							class="field handle"
 							aria-label="Bluesky or AT Protocol handle"
 							bind:value={handle}
+							oninput={() => (error = '')}
 							placeholder="@ alice.bsky.social"
 							autocapitalize="off"
 							spellcheck="false"
@@ -201,6 +202,12 @@
 							required
 							pattern={String.raw`.*[^@\s].*`}
 						/>
+						{#if error}
+							<p class="error" role="alert">
+								Couldn’t connect to Atmosphere. Check your handle and internet connection, then try
+								again.
+							</p>
+						{/if}
 						{#if signIn}
 							<div class="wait" role="status">
 								<span class="spin"></span>
@@ -216,7 +223,9 @@
 								<button type="button" class="plate ghost" onclick={() => move(3)}
 									>Skip for now</button
 								>
-								<button class="plate primary" disabled={busy}>Connect account</button>
+								<button class="plate primary" disabled={busy}
+									>{#if error}<Icon name="reset" />Try again{:else}Connect account{/if}</button
+								>
 							</div>
 						{/if}
 					</form>
@@ -359,7 +368,7 @@
 									onclick={download}
 								>
 									<Icon name="download" />
-									{listed?.download.state === 'paused' ? 'Continue download' : 'Download & Start'}
+									{listed?.download.state === 'paused' ? 'Continue download' : 'Download and start'}
 								</button>
 							{/if}
 							<button class="plate ghost skip" disabled={busy} onclick={finish}>Skip for now</button
@@ -377,7 +386,7 @@
 						</p>
 					{/if}
 				{/if}
-				{#if error}<p role="alert" class="error">{error}</p>{/if}
+				{#if error && step !== 2}<p role="alert" class="error">{error}</p>{/if}
 			</section>
 		{/key}
 	</div>

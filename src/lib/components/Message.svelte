@@ -126,13 +126,28 @@
 			<Markdown text={turn.text} />
 		{/if}
 
-		{#if turn.state === 'failed'}
-			<p class="error">
-				{turn.error}
-				{#if onretry}<button class="plate" onclick={onretry}>Retry</button>{/if}
-			</p>
-		{:else if turn.state === 'stopped'}
-			<p class="muted small">Stopped</p>
+		{#if turn.state === 'failed' || turn.state === 'stopped'}
+			{@const interrupted = turn.state === 'stopped'}
+			{@const resume = interrupted && !!turn.text}
+			<div class="recovery" class:interrupted role="status">
+				<div>
+					<strong>{interrupted ? 'Response interrupted' : 'Generation failed'}</strong>
+					{#if onretry}
+						<p class="small muted">
+							{resume
+								? 'Continue from where the response stopped.'
+								: turn.error === 'Lost connection to Tiles'
+									? 'Lost connection to Tiles. Reconnect and try again.'
+									: 'The model couldn’t generate a response. Try sending your message again.'}
+						</p>
+					{/if}
+				</div>
+				{#if onretry}
+					<button class="plate" onclick={onretry}>
+						<Icon name={resume ? 'play' : 'reset'} />{resume ? 'Continue generating' : 'Try again'}
+					</button>
+				{/if}
+			</div>
 		{/if}
 
 		{#if !live && turn.text}
@@ -296,17 +311,24 @@
 		border-top: var(--hairline) solid var(--rule);
 	}
 
-	.error {
+	.recovery {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		justify-content: space-between;
+		gap: var(--space-12);
 		flex-wrap: wrap;
+		padding: var(--space-16);
+		background: var(--steel);
+		color: var(--alert);
 	}
-
-	.error .plate {
-		padding: 4px 10px;
-		font-size: var(--fs-body);
-		color: var(--bone);
+	.interrupted {
+		color: var(--warning);
+	}
+	.recovery .plate {
+		background: var(--lift);
+	}
+	.recovery .plate:hover {
+		color: var(--signal);
 	}
 
 	.small {

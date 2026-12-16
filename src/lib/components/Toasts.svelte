@@ -38,7 +38,7 @@
 		padding: var(--space-12) var(--space-16);
 		border: 0;
 		background: linear-gradient(-45deg, transparent calc(var(--chamfer) * 0.707), var(--steel) 0);
-		filter: var(--shadow-drop);
+		box-shadow: var(--shadow-float);
 		font-size: var(--fs-body);
 		line-height: var(--lh-small);
 	}

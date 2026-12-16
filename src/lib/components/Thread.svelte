@@ -6,7 +6,7 @@
 	import type { Turn } from '#lib/state/chat.svelte.ts';
 	import { settings } from '#lib/state/settings.svelte.ts';
 
-	let { turns, onretry }: { turns: Turn[]; onretry?: (text: string) => void } = $props();
+	let { turns, onretry }: { turns: Turn[]; onretry?: () => void } = $props();
 
 	let scroller: HTMLElement;
 	let thread: HTMLElement;
@@ -178,12 +178,7 @@
 	<div class="thread" bind:this={thread}>
 		{#each turns as turn, i (i)}
 			<div id="message-{i}" class:matched={page.url.hash === '#message-' + i}>
-				<Message
-					{turn}
-					onretry={onretry && turn.state === 'failed'
-						? () => onretry(turns[i - 1]?.text ?? '')
-						: undefined}
-				/>
+				<Message {turn} onretry={i === turns.length - 1 ? onretry : undefined} />
 			</div>
 		{/each}
 	</div>

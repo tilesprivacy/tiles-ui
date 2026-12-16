@@ -73,8 +73,9 @@
 
   .menu__halo {
     position: absolute;
-    inset: 2px;
-    box-shadow: var(--lift);
+    inset: 0;
+    pointer-events: none;
+    box-shadow: var(--shadow-float);
   }
 
   .menu__list {

@@ -66,7 +66,7 @@
   /* the daemon being down, and nothing else. yellow already means live */
   --alert: #ff5f52;
 
-  --lift: 0 6px 18px rgba(0, 0, 0, 0.55);
+  --shadow-float: 0 4px 12px -4px rgb(0 0 0 / 0.2);
 }
 
 /* turns every push and every state flip into a swap without a second code path */

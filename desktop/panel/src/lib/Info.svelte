@@ -92,7 +92,7 @@
     border: var(--hairline) solid var(--rule);
     border-radius: 6px;
     background: var(--steel);
-    box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.6);
+    box-shadow: var(--shadow-float);
     color: var(--ash);
     font-size: var(--fs-label);
     line-height: 1.4;

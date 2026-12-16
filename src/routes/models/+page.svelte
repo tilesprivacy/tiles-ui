@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ApiError } from '#lib/api.ts';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Progress from '#lib/components/Progress.svelte';
@@ -11,10 +12,12 @@
 	const free = $derived(models.list.find(isListed)?.free_disk);
 
 	// the model waiting for confirmation
+	let confirmation: HTMLDialogElement;
 	let confirming = $state<string | null>(null);
+	const selected = $derived(models.list.find((item) => item.id === confirming));
 
 	async function remove(model: Model) {
-		confirming = null;
+		confirmation.close();
 		const unload = model === models.inUse;
 		try {
 			if (isListed(model) && running(model.download)) {
@@ -27,7 +30,7 @@
 			}
 			const next = models.list.find((m) => m.model === current);
 			toasts.show(
-				`Deleted ${model.label}. ${next ? `Chats use ${next.label} now` : 'Download a model to keep chatting'}`
+				`Deleted ${model.label}, ${size(freed)} freed. ${next ? `Chats use ${next.label} now` : 'Download a model to keep chatting'}`
 			);
 			// the model server stopped with it
 			tiles.ping();
@@ -37,6 +40,28 @@
 	}
 
 	let ejecting = $state(false);
+	let checking = $state<string | null>(null);
+	let warning = $state<string | null>(null);
+	let failed = $state<string | null>(null);
+
+	async function downloadModel(model: Model) {
+		if (!isListed(model) || checking) return;
+		checking = model.id;
+		warning = failed = null;
+		try {
+			// the daemon checks free space again before starting
+			await models.download(model.model);
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 507) {
+				await models.load();
+				warning = model.id;
+			} else {
+				failed = model.id;
+			}
+		} finally {
+			checking = null;
+		}
+	}
 
 	// picks it, and starts the model server when it's off
 	async function run(model: Model) {
@@ -87,6 +112,9 @@
 				{@const info = describe(model)}
 				{@const picked = model === models.inUse}
 				{@const download = isListed(model) ? model.download : null}
+				{@const required = 'required' in info ? info.required : null}
+				{@const low = warning === model.id}
+				{@const error = failed === model.id || download?.state === 'failed'}
 				{@const paused = download?.state === 'paused'}
 				{@const live = model === active && info.ready}
 				<li
@@ -104,85 +132,111 @@
 									· Downloaded{/if}</span
 							>
 						{/if}
-						{#if info.blocked || download?.state === 'failed'}
+						{#if info.blocked && !required && !error}
 							<span class="note muted">{info.hint || info.note}</span>
 						{/if}
 					</div>
-					{#if confirming && confirming === model.model}
-						<div class="confirm">
-							<span
-								>{!info.ready
-									? 'Discard the download?'
-									: picked
-										? 'Chats use it. Unload and delete it?'
-										: 'Delete it from this computer?'}</span
-							>
-							<button class="plate ghost" onclick={() => (confirming = null)}>Cancel</button>
-							<button class="plate danger" onclick={() => remove(model)}
-								>{info.ready ? 'Delete' : 'Discard'}</button
-							>
-						</div>
-					{:else}
-						<div class="actions">
-							{#if live}
-								<span class="chip mono-label"><span class="live-dot"></span>In use</span>
-							{/if}
-							<div class="buttons">
-								{#if picked && info.ready && tiles.server === 'starting'}
-									<button class="plate" disabled><span class="spin"></span>Starting…</button>
-								{:else if live}
-									<button
-										class="plate ghost mono-label muted"
-										disabled={ejecting}
-										onclick={() => act(eject())}
-									>
-										{#if ejecting}<span class="spin"></span>Ejecting…{:else}Eject{/if}
-									</button>
-									<span class="divider"></span>
-								{:else if info.ready}
-									<button class="plate" onclick={() => act(run(model))}>Use model</button>
-								{:else if isListed(model) && running(model.download)}
-									{#if model.download.state === 'downloading'}
-										<button
-											class="icon-button"
-											title="Pause download"
-											aria-label="Pause {model.label} download"
-											onclick={() => act(models.pause(model.model))}><Icon name="pause" /></button
-										>
-										<span class="divider"></span>
-									{/if}
-								{:else if paused && isListed(model)}
+					<div class="actions">
+						{#if live}
+							<span class="chip mono-label"><span class="live-dot"></span>In use</span>
+						{/if}
+						<div class="buttons">
+							{#if picked && info.ready && tiles.server === 'starting'}
+								<button class="plate" disabled><span class="spin"></span>Starting…</button>
+							{:else if live}
+								<button
+									class="plate ghost mono-label muted"
+									disabled={ejecting}
+									onclick={() => act(eject())}
+								>
+									{#if ejecting}<span class="spin"></span>Ejecting…{:else}Eject{/if}
+								</button>
+								<span class="divider"></span>
+							{:else if info.ready}
+								<button class="plate" onclick={() => act(run(model))}>Use model</button>
+							{:else if isListed(model) && running(model.download)}
+								{#if model.download.state === 'downloading'}
 									<button
 										class="icon-button"
-										title="Resume download"
-										aria-label="Resume {model.label} download"
-										disabled={info.blocked || !!models.active}
-										onclick={() => act(models.download(model.model))}><Icon name="play" /></button
+										title="Pause download"
+										aria-label="Pause {model.label} download"
+										onclick={() => act(models.pause(model.model))}><Icon name="pause" /></button
 									>
 									<span class="divider"></span>
-								{:else}
-									<button
-										class="plate download"
-										disabled={info.blocked || !!models.active}
-										onclick={() => isListed(model) && act(models.download(model.model))}
-									>
-										<Icon name="download" />{download?.state === 'failed' ? 'Retry' : 'Download'}
-									</button>
 								{/if}
-								{#if info.ready || paused || (isListed(model) && model.download.state === 'downloading')}
+							{:else if low || error}
+								<button
+									class="plate ghost"
+									disabled={!!checking || !!models.active}
+									onclick={() => downloadModel(model)}
+								>
+									<Icon name="reset" />Retry
+								</button>
+								{#if low}
 									<button
-										class="icon-button delete"
-										aria-label={!info.ready
-											? 'Discard the ' + model.label + ' download'
-											: 'Delete ' + model.label}
-										title={!info.ready ? 'Discard' : 'Delete'}
-										onclick={() => (confirming = model.model)}><Icon name="trash" /></button
+										class="icon-button"
+										aria-label="Dismiss storage warning"
+										onclick={() => (warning = null)}><Icon name="close" /></button
 									>
 								{/if}
-							</div>
+							{:else if paused && isListed(model)}
+								<button
+									class="plate ghost"
+									title="Resume download"
+									aria-label="Resume {model.label} download"
+									disabled={(info.blocked && !required) || !!checking || !!models.active}
+									onclick={() => downloadModel(model)}><Icon name="play" />Resume</button
+								>
+								<span class="divider"></span>
+							{:else}
+								<button
+									class="plate ghost download"
+									disabled={(info.blocked && !required) || !!checking || !!models.active}
+									onclick={() => downloadModel(model)}
+								>
+									{#if checking === model.id}<span class="spin"></span>Starting…{:else}<Icon
+											name="download"
+										/>Download{/if}
+								</button>
+							{/if}
+							{#if info.ready || (paused && !low) || (isListed(model) && model.download.state === 'downloading')}
+								<button
+									class="icon-button delete"
+									aria-label={!info.ready
+										? 'Discard the ' + model.label + ' download'
+										: 'Delete ' + model.label}
+									title={!info.ready ? 'Discard' : 'Delete'}
+									onclick={(event) => {
+										event.currentTarget.focus();
+										confirming = model.id;
+										confirmation.showModal();
+									}}><Icon name="trash" /></button
+								>
+							{/if}
 						</div>
-					{/if}
-					{#if download && (running(download) || paused)}
+					</div>
+					{#if low && isListed(model)}
+						<div class="problem" role="alert">
+							<strong>Not enough storage</strong>
+							{#if required && model.free_disk != null}
+								<p>
+									Installation needs {size(required)} including reserved space. You have {size(
+										model.free_disk
+									)} free. Free up at least {size(required - model.free_disk)} and retry.
+								</p>
+							{:else}
+								<p>Check available space on this device and retry.</p>
+							{/if}
+						</div>
+					{:else if error && isListed(model)}
+						<div class="problem" role="alert">
+							{#if model.on_disk != null && model.total}<span class="mono-label muted"
+									>{size(model.on_disk)} / {size(model.total)}</span
+								>{/if}
+							<strong>Download failed</strong>
+							<p>Check your internet connection and try again.</p>
+						</div>
+					{:else if download && (running(download) || paused)}
 						<div class="progress"><Progress {download} /></div>
 					{/if}
 				</li>
@@ -192,6 +246,40 @@
 		</ul>
 	{/if}
 </section>
+
+<dialog
+	class="confirmation"
+	bind:this={confirmation}
+	aria-labelledby="delete-title"
+	aria-describedby="delete-details"
+	onclose={() => (confirming = null)}
+>
+	{#if selected && isListed(selected)}
+		{@const ready = describe(selected).ready}
+		{@const bytes = selected.on_disk ?? (ready ? selected.total : null)}
+		<h3 id="delete-title">{ready ? 'Delete' : 'Discard download for'} {selected.label}?</h3>
+		<p id="delete-details">
+			{#if ready}
+				{selected === models.inUse
+					? 'This unloads and removes the model from this device'
+					: 'This removes the model from this device'}{bytes ? ' and frees up ' + size(bytes) : ''}.
+				Your chats will stay intact. You can download the model again.
+			{:else}
+				This removes the partial download from this device. Your chats will stay intact.
+			{/if}
+		</p>
+	{/if}
+	<div>
+		<button class="plate ghost" onclick={() => confirmation.close()}>Cancel</button>
+		<button
+			class="plate"
+			disabled={!selected || !isListed(selected)}
+			onclick={() => selected && remove(selected)}
+		>
+			<Icon name="trash" />{selected && describe(selected).ready ? 'Delete model' : 'Discard'}
+		</button>
+	</div>
+</dialog>
 
 <style>
 	section {
@@ -275,18 +363,10 @@
 		color: var(--bone);
 		background: var(--void);
 	}
-	.buttons,
-	.confirm {
+	.buttons {
 		display: flex;
 		gap: var(--space-8);
 		align-items: center;
-	}
-	.confirm {
-		grid-column: 1 / -1;
-		flex-wrap: wrap;
-	}
-	.confirm span {
-		flex: 1 0 min(100%, 180px);
 	}
 	.divider {
 		height: 12px;
@@ -306,9 +386,11 @@
 	.download:active:not(:disabled) :global(svg) {
 		color: currentColor;
 	}
-	.danger,
 	.delete:hover:not(:disabled) {
 		color: var(--alert);
+	}
+	.problem {
+		grid-column: 1 / -1;
 	}
 	.progress {
 		grid-column: 1 / -1;

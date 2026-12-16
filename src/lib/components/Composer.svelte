@@ -179,7 +179,7 @@
 		min-width: 0;
 		grid-template-columns: minmax(0, 1fr);
 		background-color: var(--steel);
-		box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+		box-shadow: var(--shadow-float);
 		display: grid;
 		gap: var(--space-4);
 		padding: var(--space-12);
