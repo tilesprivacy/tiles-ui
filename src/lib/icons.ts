@@ -34,9 +34,15 @@ import brain from './assets/icons/brain.svg?no-inline';
 import up from './assets/icons/arrow-up.svg?no-inline';
 import user from './assets/icons/user.svg?no-inline';
 import copy from './assets/icons/copy.svg?no-inline';
+import heart from './assets/icons/heart.svg?no-inline';
+import key from './assets/icons/key.svg?no-inline';
+import globe from './assets/icons/globe.svg?no-inline';
 
 // exported icons have their own viewBox
 export const icons = {
+	heart: { src: heart },
+	key: { src: key },
+	globe: { src: globe },
 	reset: { src: reset },
 	info: { src: info },
 	help: { src: help },

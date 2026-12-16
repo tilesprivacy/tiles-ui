@@ -5,9 +5,11 @@
 	import Icon from './Icon.svelte';
 	import InferenceSettings from './InferenceSettings.svelte';
 	import Account from './Account.svelte';
+	import Plans from './Plans.svelte';
+	import License from './License.svelte';
 	import Logo from './Logo.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { desktop } from '#lib/desktop.ts';
+	import { api } from '#lib/api.ts';
 	import { inference } from '#lib/state/inference.svelte.ts';
 	import { defaultSettings, settings, type Settings } from '#lib/state/settings.svelte.ts';
 	import { toasts } from '#lib/state/toasts.svelte.ts';
@@ -16,12 +18,20 @@
 
 	let dialog: HTMLDialogElement;
 	const tabs = ['General', 'Display', 'Engine', 'Inference', 'Account', 'About'] as const;
-	let tab = $state<(typeof tabs)[number]>('General');
-	let version = $state('');
+	const pages = ['Plans', 'License'] as const;
+	let tab = $state<(typeof tabs)[number] | (typeof pages)[number]>('General');
+	const nested = $derived(tab === 'Plans' || tab === 'License');
+
+	let activated = $state(false);
 	const narrow = new MediaQuery('(max-width: 767px)');
 	let collapsed = $state(false);
 	let menu = $state(false);
 	const showNav = $derived(narrow.current ? menu : !collapsed);
+
+	export function back() {
+		if (nested) return openAccount();
+		open = false;
+	}
 
 	export function openAccount() {
 		open = true;
@@ -39,6 +49,7 @@
 	}
 
 	async function select(name: typeof tab, focusHeading = narrow.current) {
+		if (name !== 'License') activated = false;
 		tab = name;
 		menu = false;
 		if (focusHeading) {
@@ -51,6 +62,8 @@
 		if (open && !dialog.open) dialog.show();
 		if (!open && dialog.open) {
 			menu = false;
+			if (nested) tab = 'Account';
+			activated = false;
 			dialog.close();
 			if (document.activeElement === document.body) {
 				document.getElementById('open-settings')?.focus();
@@ -58,15 +71,15 @@
 		}
 	});
 
-	// the desktop app can also show the daemon version
-	$effect(() => {
-		const daemon = desktop()?.daemon;
-		if (!open || (tab !== 'About' && tab !== 'Account') || version || !daemon) return;
-		fetch(`${daemon}/`)
-			.then((res) => (res.ok ? res.text() : ''))
-			.then((text) => (version = /^\d+\.\d+\.\d+\S*$/.test(text.trim()) ? text.trim() : ''))
-			.catch(() => {});
-	});
+	async function releaseVersion() {
+		try {
+			const { version } = await api<{ version: string }>('version');
+			if (/^\d+\.\d+\.\d+\S*$/.test(version)) return 'Version ' + version;
+		} catch {
+			// older daemons don't expose their version through tilekit
+		}
+		return 'UI version ' + __UI_VERSION__;
+	}
 
 	const resetInference = () => inference.resetAll().catch((err: Error) => toasts.show(err.message));
 
@@ -127,6 +140,16 @@
 	}
 </script>
 
+{#snippet item(name: typeof tab)}
+	<button
+		class="nav-item"
+		disabled={name === 'Plans' && activated}
+		class:on={tab === name}
+		aria-pressed={tab === name}
+		onclick={() => select(name)}>{name}</button
+	>
+{/snippet}
+
 {#snippet release()}
 	<a
 		class="release"
@@ -138,9 +161,9 @@
 		<Logo size={32} />
 		<span
 			>{tab === 'About' ? 'Tiles' : 'Tiles release'}
-			<small class="mono-label muted"
-				>{version ? 'Version ' + version : 'UI version ' + __UI_VERSION__}</small
-			>
+			<small class="mono-label muted">
+				{#await releaseVersion() then label}{label}{/await}
+			</small>
 		</span>
 	</a>
 {/snippet}
@@ -151,16 +174,21 @@
 			<nav aria-label="Settings sections">
 				<h2 class="mono-label muted">Settings</h2>
 				{#each tabs as name (name)}
-					<button
-						class="nav-item"
-						class:on={tab === name}
-						aria-pressed={tab === name}
-						onclick={() => select(name)}>{name}</button
-					>
+					{@render item(name)}
+					{#if name === 'Account' && nested}
+						<div class="pages">
+							{#each pages as page}
+								{@render item(page)}
+							{/each}
+						</div>
+					{/if}
 				{/each}
 			</nav>
 		{/if}
-		<Titlebar title={'Settings / ' + tab} onback={() => (open = false)}>
+		<Titlebar
+			title={(nested && narrow.current ? '' : 'Settings / ') + (nested ? 'Account / ' : '') + tab}
+			onback={back}
+		>
 			<button
 				class="icon-button"
 				aria-label={showNav ? 'Hide settings menu' : 'Show settings menu'}
@@ -177,13 +205,21 @@
 		</Titlebar>
 		{#key tab}
 			<div class="body" inert={narrow.current && menu}>
-				<section aria-label={tab}>
-					<h3 tabindex="-1">{tab}</h3>
+				<section aria-label={tab} class:plans={tab === 'Plans'}>
+					{#if tab !== 'Plans'}
+						<h3 tabindex="-1">{tab === 'License' ? 'Activate Tiles Upgrade' : tab}</h3>
+					{/if}
 					{#if tab === 'Engine'}
 						<EngineSettings />
 					{:else if tab === 'Account'}
-						<Account inline>
+						<Account onpage={(page) => select(page, true)}>
 							{@render release()}
+						</Account>
+					{:else if tab === 'Plans'}
+						<Plans onlicense={() => select('License', true)} />
+					{:else if tab === 'License'}
+						<Account>
+							<License onback={openAccount} bind:activated narrow={narrow.current} />
 						</Account>
 					{:else if tab === 'About'}
 						{@render release()}
@@ -256,6 +292,29 @@
 		overflow-y: auto;
 		padding: 0 var(--space-16) var(--space-12);
 		border-right: var(--hairline) solid var(--rule);
+	}
+	.plans {
+		max-width: 848px;
+	}
+	.pages {
+		display: grid;
+		gap: 4px;
+		padding-left: 36px;
+		position: relative;
+	}
+	.pages::before,
+	.pages::after {
+		content: '';
+		position: absolute;
+		left: 16px;
+		width: 20px;
+		border: solid var(--rule);
+		border-width: 0 0 1px 1px;
+		height: 19px;
+	}
+	.pages::after {
+		top: 19px;
+		height: 42px;
 	}
 	nav button {
 		flex: none;
