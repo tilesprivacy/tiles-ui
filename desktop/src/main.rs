@@ -100,7 +100,7 @@ fn main() {
                 code: None, api, ..
             } = event
                 // the tray keeps it running with the window closed
-                && app.tray_by_id(tray::ID).is_some()
+                && tray::running(app)
             {
                 api.prevent_exit();
             }

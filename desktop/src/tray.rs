@@ -1,23 +1,84 @@
-//! the Linux tray: Open Tiles and Quit Tiles
+//! the linux tray, with primary activation and an open / quit menu
 
-use gtk::gio;
-use gtk::glib::ToVariant;
-use tauri::AppHandle;
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
+use ksni::{Handle, Icon, MenuItem, ToolTip, TrayMethods, menu::StandardItem};
+use tauri::{AppHandle, Manager};
 
-use crate::menubar::daemon;
-use crate::window;
+use crate::{menubar::daemon, window};
 
-pub const ID: &str = "tiles";
+struct Tray {
+    app: AppHandle,
+    icon: Icon,
+}
 
-/// `false` when there's no tray to show, the window is then the only way in
-pub fn init(app: &AppHandle) -> bool {
-    if !appindicator_loads() || !watcher_runs() {
-        return false;
+impl Tray {
+    fn open(&mut self) {
+        // return the dbus reply without waiting for gtk to build the window
+        let app = self.app.clone();
+        if let Err(err) = self.app.run_on_main_thread(move || window::open(&app)) {
+            eprintln!("[tray] couldn't open Tiles: {err}");
+        }
     }
-    match build(app) {
-        Ok(()) => true,
+}
+
+impl ksni::Tray for Tray {
+    fn id(&self) -> String {
+        "tiles".into()
+    }
+
+    fn title(&self) -> String {
+        "Tiles".into()
+    }
+
+    fn tool_tip(&self) -> ToolTip {
+        ToolTip {
+            title: self.title(),
+            ..Default::default()
+        }
+    }
+
+    fn icon_pixmap(&self) -> Vec<Icon> {
+        vec![self.icon.clone()]
+    }
+
+    fn activate(&mut self, _x: i32, _y: i32) {
+        self.open();
+    }
+
+    fn menu(&self) -> Vec<MenuItem<Self>> {
+        vec![
+            StandardItem {
+                label: "Open Tiles".into(),
+                activate: Box::new(Self::open),
+                ..Default::default()
+            }
+            .into(),
+            StandardItem {
+                label: "Quit Tiles".into(),
+                activate: Box::new(|tray: &mut Self| daemon::quit(&tray.app)),
+                ..Default::default()
+            }
+            .into(),
+        ]
+    }
+}
+
+pub fn init(app: &AppHandle) -> bool {
+    let image = tauri::include_image!("icons/tray.png");
+    let mut data = image.rgba().to_vec();
+    // status notifier pixmaps use argb
+    for pixel in data.chunks_exact_mut(4) {
+        pixel.rotate_right(1);
+    }
+    let tray = Tray {
+        app: app.clone(),
+        icon: Icon {
+            width: image.width() as i32,
+            height: image.height() as i32,
+            data,
+        },
+    };
+    match tauri::async_runtime::block_on(tray.spawn()) {
+        Ok(handle) => app.manage(handle),
         Err(err) => {
             eprintln!("[tray] couldn't add the tray icon: {err}");
             false
@@ -25,56 +86,7 @@ pub fn init(app: &AppHandle) -> bool {
     }
 }
 
-fn build(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Tiles", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Tiles", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
-
-    TrayIconBuilder::with_id(ID)
-        // the menu bar glyph without the app icon's tile, which shrinks it to a few pixels
-        .icon(tauri::include_image!("icons/tray.png"))
-        .tooltip("Tiles")
-        .menu(&menu)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => window::open(app),
-            // stops Tiles too, like the menu bar's Quit on a Mac
-            "quit" => daemon::quit(app),
-            _ => {}
-        })
-        .build(app)?;
-    Ok(())
-}
-
-/// the names libappindicator-sys tries, it panics when none of them load
-fn appindicator_loads() -> bool {
-    [
-        "libayatana-appindicator3.so.1",
-        "libappindicator3.so.1",
-        "libayatana-appindicator3.so",
-        "libappindicator3.so",
-    ]
-    .into_iter()
-    // SAFETY: the same libraries the tray loads right after, nothing runs from them here
-    .any(|name| unsafe { libloading::Library::new(name) }.is_ok())
-}
-
-/// GNOME shows no tray icons without its AppIndicator extension, which runs this watcher
-fn watcher_runs() -> bool {
-    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
-        return false;
-    };
-    bus.call_sync(
-        Some("org.freedesktop.DBus"),
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "NameHasOwner",
-        Some(&("org.kde.StatusNotifierWatcher",).to_variant()),
-        None,
-        gio::DBusCallFlags::NONE,
-        1000,
-        gio::Cancellable::NONE,
-    )
-    .ok()
-    .and_then(|reply| reply.get::<(bool,)>())
-    .is_some_and(|(owned,)| owned)
+pub fn running(app: &AppHandle) -> bool {
+    app.try_state::<Handle<Tray>>()
+        .is_some_and(|handle| !handle.is_closed())
 }
