@@ -204,7 +204,7 @@
 	}
 
 	textarea::placeholder {
-		opacity: 0.6;
+		opacity: 1;
 		color: var(--slate);
 	}
 

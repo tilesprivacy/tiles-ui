@@ -169,7 +169,7 @@
 						>
 						{#if issue?.storage}
 							<button
-								class="icon-button"
+								class="icon-button muted"
 								aria-label="Dismiss storage warning"
 								onclick={() => (problem = null)}><Icon name="close" /></button
 							>
@@ -191,7 +191,7 @@
 					<div class="actions">
 						{#if own.state === 'downloading'}
 							<button
-								class="icon-button"
+								class="icon-button muted"
 								title="Pause download"
 								aria-label="Pause {choice.label} download"
 								onclick={() => act(() => engine.pause())}><Icon name="pause" /></button
@@ -208,7 +208,7 @@
 						{#if !status.installed}
 							<span class="divider"></span>
 							<button
-								class="icon-button delete"
+								class="icon-button delete muted"
 								aria-label="Discard {choice.label} download"
 								title="Discard"
 								onclick={() => (confirming = { engine: choice.engine, installed })}
@@ -360,12 +360,6 @@
 	}
 	.plate {
 		border: 0;
-	}
-	.plate :global(svg) {
-		color: var(--slate);
-	}
-	.plate:active:not(:disabled) :global(svg) {
-		color: currentColor;
 	}
 	.danger,
 	.delete:hover:not(:disabled) {

@@ -14,9 +14,11 @@
 	import { defaultSettings, settings, type Settings } from '#lib/state/settings.svelte.ts';
 	import { toasts } from '#lib/state/toasts.svelte.ts';
 
-	let { open = $bindable(false) }: { open?: boolean } = $props();
+	let { open = $bindable(false), toggleSidebar }: { open?: boolean; toggleSidebar: () => void } =
+		$props();
 
 	let dialog: HTMLDialogElement;
+	let toggle = $state<HTMLButtonElement>();
 	const tabs = ['General', 'Display', 'Engine', 'Inference', 'Account', 'About'] as const;
 	const pages = ['Plans', 'License'] as const;
 	let tab = $state<(typeof tabs)[number] | (typeof pages)[number]>('General');
@@ -29,6 +31,7 @@
 	const showNav = $derived(narrow.current ? menu : !collapsed);
 
 	export function back() {
+		if (menu) return toggleNav();
 		if (nested) return openAccount();
 		open = false;
 	}
@@ -38,7 +41,7 @@
 		return select('Account', true);
 	}
 
-	async function toggleNav() {
+	export async function toggleNav() {
 		if (!narrow.current) {
 			collapsed = !collapsed;
 			return;
@@ -46,6 +49,7 @@
 		menu = !menu;
 		await tick();
 		if (menu) dialog.querySelector<HTMLButtonElement>('nav .on')?.focus();
+		else toggle?.focus();
 	}
 
 	async function select(name: typeof tab, focusHeading = narrow.current) {
@@ -59,6 +63,7 @@
 	}
 
 	$effect(() => {
+		if (!narrow.current) menu = false;
 		if (open && !dialog.open) dialog.show();
 		if (!open && dialog.open) {
 			menu = false;
@@ -168,9 +173,9 @@
 	</a>
 {/snippet}
 
-<dialog bind:this={dialog} aria-label="Settings" class:showNav onclose={() => (open = false)}>
+<dialog bind:this={dialog} aria-label="Settings" onclose={() => (open = false)}>
 	{#if open}
-		{#if showNav}
+		<div class="sidebar-panel" class:collapsed={!showNav} inert={!showNav}>
 			<nav aria-label="Settings sections">
 				<h2 class="mono-label muted">Settings</h2>
 				{#each tabs as name (name)}
@@ -184,85 +189,91 @@
 					{/if}
 				{/each}
 			</nav>
+		</div>
+		{#if menu}
+			<button class="sidebar-scrim" aria-label="Close settings menu" onclick={toggleNav}></button>
 		{/if}
-		<Titlebar
-			title={(nested && narrow.current ? '' : 'Settings / ') + (nested ? 'Account / ' : '') + tab}
-			onback={back}
-		>
-			<button
-				class="icon-button"
-				aria-label={showNav ? 'Hide settings menu' : 'Show settings menu'}
-				aria-expanded={showNav}
-				onclick={toggleNav}
+		<div class="workspace" inert={menu}>
+			<Titlebar
+				title={(nested && narrow.current ? '' : 'Settings / ') + (nested ? 'Account / ' : '') + tab}
+				onback={back}
 			>
-				<Icon name="sidebar" />
-			</button>
-			{#snippet webClose()}
-				<button class="icon-button" aria-label="Close settings" onclick={() => (open = false)}
-					><Icon name="close" /></button
+				<button
+					class="icon-button"
+					bind:this={toggle}
+					aria-label={showNav ? 'Hide settings menu' : 'Show settings menu'}
+					aria-expanded={showNav}
+					onclick={toggleSidebar}
 				>
-			{/snippet}
-		</Titlebar>
-		{#key tab}
-			<div class="body" inert={narrow.current && menu}>
-				<section aria-label={tab} class:plans={tab === 'Plans'}>
-					{#if tab !== 'Plans'}
-						<h3 tabindex="-1">{tab === 'License' ? 'Activate Tiles Upgrade' : tab}</h3>
-					{/if}
-					{#if tab === 'Engine'}
-						<EngineSettings />
-					{:else if tab === 'Account'}
-						<Account onpage={(page) => select(page, true)}>
-							{@render release()}
-						</Account>
-					{:else if tab === 'Plans'}
-						<Plans onlicense={() => select('License', true)} />
-					{:else if tab === 'License'}
-						<Account>
-							<License onback={openAccount} bind:activated narrow={narrow.current} />
-						</Account>
-					{:else if tab === 'About'}
-						{@render release()}
-						<div class="links">
-							{#each links as [label, where, href] (href)}
-								<a class="link" {href} target="_blank" rel="noreferrer">
-									<span>{label}<small class="muted">{where}</small></span>
-									<Icon name="externalLink" />
-								</a>
-							{/each}
-						</div>
-						<p class="legal muted">© 2026 Tiles Privacy Technologies Pvt. Ltd.</p>
-					{:else}
-						{#if tab === 'Inference'}
-							<InferenceSettings />
-						{:else}
-							{#each rows[tab] as [key, label, hint] (key)}
-								<label class="row" title={hint}>
-									<span hidden id="hint-{key}">{hint}</span>
-									{label}
-									<input
-										type="checkbox"
-										role="switch"
-										aria-describedby="hint-{key}"
-										bind:checked={settings[key]}
-									/>
-								</label>
-							{/each}
+					<Icon name="sidebar" />
+				</button>
+				{#snippet webClose()}
+					<button class="icon-button" aria-label="Close settings" onclick={() => (open = false)}
+						><Icon name="close" /></button
+					>
+				{/snippet}
+			</Titlebar>
+			{#key tab}
+				<div class="body">
+					<section aria-label={tab} class:plans={tab === 'Plans'}>
+						{#if tab !== 'Plans'}
+							<h3 tabindex="-1">{tab === 'License' ? 'Activate Tiles Upgrade' : tab}</h3>
 						{/if}
-						<div class="row reset">
-							<span>Reset to defaults</span>
-							<button
-								class="plate"
-								disabled={tab === 'Inference' && !inference.changed.length}
-								onclick={reset}
-							>
-								<Icon name="reset" />Reset to defaults
-							</button>
-						</div>
-					{/if}
-				</section>
-			</div>
-		{/key}
+						{#if tab === 'Engine'}
+							<EngineSettings />
+						{:else if tab === 'Account'}
+							<Account onpage={(page) => select(page, true)}>
+								{@render release()}
+							</Account>
+						{:else if tab === 'Plans'}
+							<Plans onlicense={() => select('License', true)} />
+						{:else if tab === 'License'}
+							<Account>
+								<License onback={openAccount} bind:activated narrow={narrow.current} />
+							</Account>
+						{:else if tab === 'About'}
+							{@render release()}
+							<div class="links">
+								{#each links as [label, where, href] (href)}
+									<a class="link" {href} target="_blank" rel="noreferrer">
+										<span>{label}<small class="muted">{where}</small></span>
+										<Icon name="externalLink" />
+									</a>
+								{/each}
+							</div>
+							<p class="legal muted">© 2026 Tiles Privacy Technologies Pvt. Ltd.</p>
+						{:else}
+							{#if tab === 'Inference'}
+								<InferenceSettings />
+							{:else}
+								{#each rows[tab] as [key, label, hint] (key)}
+									<label class="row" title={hint}>
+										<span hidden id="hint-{key}">{hint}</span>
+										{label}
+										<input
+											type="checkbox"
+											role="switch"
+											aria-describedby="hint-{key}"
+											bind:checked={settings[key]}
+										/>
+									</label>
+								{/each}
+							{/if}
+							<div class="row reset">
+								<span>Reset to defaults</span>
+								<button
+									class="plate"
+									disabled={tab === 'Inference' && !inference.changed.length}
+									onclick={reset}
+								>
+									<Icon name="reset" />Reset to defaults
+								</button>
+							</div>
+						{/if}
+					</section>
+				</div>
+			{/key}
+		</div>
 	{/if}
 </dialog>
 
@@ -280,25 +291,36 @@
 		background: var(--void);
 		color: var(--bone);
 		z-index: 15;
+		overflow: clip;
 	}
 	dialog[open] {
-		display: grid;
-		grid-template: var(--header) minmax(0, 1fr) / minmax(0, 1fr);
+		display: flex;
 	}
-	nav {
+	.workspace {
+		container-type: inline-size;
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-8);
+	}
+	.sidebar-panel {
+		overflow: clip;
+	}
+	nav {
+		width: calc(var(--sidebar) - var(--hairline));
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
 		overflow-y: auto;
 		padding: 0 var(--space-16) var(--space-12);
-		border-right: var(--hairline) solid var(--rule);
 	}
 	.plans {
 		max-width: 848px;
 	}
 	.pages {
 		display: grid;
-		gap: 4px;
+		gap: var(--space-4);
 		padding-left: 36px;
 		position: relative;
 	}
@@ -324,17 +346,20 @@
 		align-items: center;
 		gap: var(--space-8);
 		border-bottom: var(--hairline) solid var(--rule);
-		padding-inline: var(--space-12);
+		padding-inline: var(--space-16);
 		flex: 0 0 var(--header);
-		margin: 0 calc(-1 * var(--space-16)) var(--space-4);
+		margin: 0 calc(-1 * var(--space-16)) var(--space-8);
 	}
 
 	.body {
+		--gutter: var(--space-32);
+		scrollbar-gutter: stable both-edges;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: var(--space-32);
+		padding-block: var(--gutter);
 	}
 	section {
+		width: min(100%, 100cqi - 2 * var(--gutter));
 		max-width: var(--thread);
 		margin-inline: auto;
 	}
@@ -396,7 +421,6 @@
 		outline-offset: -2px;
 	}
 	.link :global(svg) {
-		color: var(--slate);
 		flex: none;
 	}
 	.link small,
@@ -405,42 +429,19 @@
 		font: 400 var(--fs-body)/var(--lh-small) var(--font-ui);
 	}
 	@media (min-width: 768px) {
-		dialog.showNav {
-			grid-template-columns: min(var(--settings-sidebar), 40vw) minmax(0, 1fr);
-		}
-		nav {
-			grid-row: 1 / 3;
-		}
 		button[aria-expanded]:not(:hover) {
 			background: transparent;
-			color: var(--slate);
+			color: var(--bone);
 		}
 	}
 	@media (max-width: 960px) {
 		.body {
-			padding: var(--space-24);
+			--gutter: var(--space-24);
 		}
 	}
 	@media (max-width: 767px) {
-		dialog {
-			left: 0;
-		}
-		nav,
 		.body {
-			grid-column: 1;
-			grid-row: 2;
-		}
-		nav {
-			background: var(--void);
-			z-index: 1;
-			padding-top: var(--space-12);
-			border: 0;
-		}
-		h2 {
-			display: none;
-		}
-		.body {
-			padding: var(--space-16);
+			--gutter: var(--space-16);
 		}
 	}
 	@media (max-width: 480px) {

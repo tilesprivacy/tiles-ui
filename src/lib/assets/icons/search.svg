@@ -1,6 +1,6 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="Search" clip-path="url(#clip0_0_6)">
-<path id="Icon path" d="M10.5974 10.5975L15 15M12.2707 6.63522C12.2707 9.74746 9.74768 12.2704 6.63536 12.2704C3.52304 12.2704 1 9.74746 1 6.63522C1 3.52297 3.52304 1 6.63536 1C9.74768 1 12.2707 3.52297 12.2707 6.63522Z" stroke-width="1.5" stroke-linecap="square" stroke="#B2B3BD"/>
+<path id="Icon path" d="M10.5974 10.5975L15 15M12.2707 6.63522C12.2707 9.74746 9.74768 12.2704 6.63536 12.2704C3.52304 12.2704 1 9.74746 1 6.63522C1 3.52297 3.52304 1 6.63536 1C9.74768 1 12.2707 3.52297 12.2707 6.63522Z" vector-effect="non-scaling-stroke" stroke-width="1.5" stroke-linecap="square" stroke="#B2B3BD"/>
 </g>
 <defs>
 <clipPath id="clip0_0_6">

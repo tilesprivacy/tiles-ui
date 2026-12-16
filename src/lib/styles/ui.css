@@ -18,6 +18,50 @@
 	--line: var(--signal);
 }
 
+.sidebar-panel {
+	flex: none;
+	width: var(--sidebar);
+	border-right: var(--hairline) solid var(--rule);
+}
+
+.sidebar-panel .nav-item.on::before {
+	inset-block: var(--space-12);
+}
+
+/* only animate toggles in the layout that started them */
+@media (min-width: 768px) {
+	[data-motion='push'] .sidebar-panel {
+		transition: width var(--dur-push) var(--ease-push);
+	}
+	.sidebar-panel.collapsed {
+		width: 0;
+		border: 0;
+		overflow: clip;
+	}
+}
+
+@media (max-width: 767px) {
+	.sidebar-panel {
+		position: absolute;
+		inset: 0 auto 0 0;
+		z-index: 10;
+		background: var(--void);
+	}
+	[data-motion='slide'] .sidebar-panel {
+		transition: translate var(--dur-push) var(--ease-push);
+	}
+	.sidebar-panel.collapsed {
+		translate: -100% 0;
+	}
+	.sidebar-scrim {
+		position: absolute;
+		inset: 0;
+		z-index: 9;
+		background: rgb(0 0 0 / 0.5);
+		backdrop-filter: blur(2px);
+	}
+}
+
 /* a row in a list, a tile only once it's hovered or picked */
 .row-tile {
 	--line: transparent;
@@ -90,7 +134,7 @@
 	width: 36px;
 	height: 36px;
 	clip-path: var(--cut-right);
-	color: var(--slate);
+	color: var(--bone);
 }
 
 .nav-item,
@@ -230,6 +274,7 @@ input[type='checkbox']:disabled {
 	font-variant-numeric: tabular-nums;
 }
 
+.icon-button:disabled,
 .muted {
 	color: var(--slate);
 }

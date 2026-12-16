@@ -186,7 +186,7 @@
 
 {#if away}
 	<button
-		class="down icon-button"
+		class="down icon-button muted"
 		aria-label="Scroll to the bottom"
 		onclick={() => down(reducedMotion() ? 'instant' : 'smooth')}
 	>
@@ -201,9 +201,10 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		overflow-anchor: none;
+		scrollbar-gutter: stable both-edges;
 	}
 	.thread {
-		width: min(var(--thread), calc(100% - 2 * var(--gutter)));
+		width: min(100%, var(--thread), 100cqi - 2 * var(--gutter));
 		margin: 0 auto;
 		padding-block: calc(var(--gutter) - 1px) calc(var(--composer-height) + var(--dock) + 36px);
 		display: grid;

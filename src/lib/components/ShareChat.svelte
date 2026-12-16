@@ -136,7 +136,7 @@
 								onclick={() => {
 									open = false;
 									onaccount?.();
-								}}>Connect</button
+								}}><Icon name="device" />Connect</button
 							>
 						{:else}
 							<button class="plate" onclick={() => copy(kind)} disabled={!!pending}>

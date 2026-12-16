@@ -30,13 +30,15 @@
 		grid-template-columns: minmax(0, var(--thread));
 		place-content: safe center;
 		gap: var(--space-24);
-		padding: 0 var(--gutter) calc(var(--header) + 8px);
+		padding: 0 var(--gutter) calc(var(--header) + 14px);
 		overflow-y: auto;
 	}
 
 	h1 {
 		font: 400 clamp(36px, 8vw, 48px)/1.5 var(--font-ui);
 		letter-spacing: -0.06em;
+		text-indent: -0.06em;
+		word-spacing: 0.025em;
 		color: var(--slate);
 		text-align: center;
 	}
