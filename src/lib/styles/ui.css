@@ -247,7 +247,8 @@ input[type='checkbox']:disabled {
 }
 
 .chat-popover,
-.control-tip {
+.control-tip,
+dialog.confirmation {
 	color: var(--bone);
 	box-shadow: var(--shadow-float);
 	--cut: calc(var(--chamfer) * 0.707);
@@ -361,10 +362,6 @@ dialog.confirmation {
 	width: min(464px, calc(100% - 32px));
 	max-height: calc(100dvh - 32px);
 	padding: var(--space-24);
-	color: var(--bone);
-	background: var(--void);
-	border: var(--hairline) solid var(--rule);
-	box-shadow: var(--shadow-float);
 	overflow-wrap: anywhere;
 }
 dialog.confirmation::backdrop {

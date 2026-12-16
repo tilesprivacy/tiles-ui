@@ -97,7 +97,7 @@
 		</div>
 		{#if label === 'Atmosphere'}
 			<button
-				class="plate"
+				class="plate primary"
 				disabled={signingOut}
 				aria-label="Sign out of Atmosphere"
 				onclick={(e) => {
@@ -116,7 +116,7 @@
 	action?: string,
 	click?: () => void
 )}
-	<div class="plan" class:offer={kind === 'free'}>
+	<div class="plan" class:compact={kind === 'free' || (kind === 'error' && !action)}>
 		{#if kind !== 'error'}<Icon name="heart" />{/if}
 		<div class="details">
 			<b>{title}</b>
@@ -323,10 +323,10 @@
 	.plan button:hover {
 		background: var(--edge);
 	}
-	.offer {
+	.compact {
 		padding-block: var(--space-12);
 	}
-	.offer :global(svg) {
+	.compact :global(svg) {
 		color: var(--signal);
 	}
 	.plan span {
@@ -444,6 +444,7 @@
 		overflow-wrap: anywhere;
 	}
 	.identifier {
+		gap: var(--space-24);
 		margin-top: 2px;
 	}
 	.identifier input {
@@ -453,7 +454,7 @@
 		border: 0;
 		background: transparent;
 		min-width: 0;
-		flex: 1;
+		field-sizing: content;
 		text-overflow: ellipsis;
 	}
 	.connect,

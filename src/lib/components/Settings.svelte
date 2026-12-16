@@ -175,7 +175,7 @@
 				<h2 class="mono-label muted">Settings</h2>
 				{#each tabs as name (name)}
 					{@render item(name)}
-					{#if name === 'Account' && nested}
+					{#if name === 'Account' && (tab === 'Account' || nested)}
 						<div class="pages">
 							{#each pages as page}
 								{@render item(page)}

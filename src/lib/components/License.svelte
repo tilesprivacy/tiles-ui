@@ -181,6 +181,15 @@
 	input::placeholder {
 		color: var(--slate);
 	}
+	.entry .plate:disabled {
+		opacity: 1;
+	}
+	.actions .spin {
+		background-image: url('../assets/icons/loading.svg#Track');
+	}
+	.actions .plate:disabled :global(svg) {
+		color: var(--bone);
+	}
 	.entry .plate {
 		padding-block: 4px;
 		gap: var(--space-8);
