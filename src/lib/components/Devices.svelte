@@ -17,8 +17,14 @@
 	}
 </script>
 
-<section aria-label="Devices">
-	{#if devices.list.length}
+{#if devices.list.length}
+	<button
+		class="icon-button"
+		popovertarget="devices"
+		aria-label="Linked devices"
+		title="Linked devices"><Icon name="device" /></button
+	>
+	<section id="devices" popover class="tile" aria-label="Devices">
 		<div class="head">
 			<h3>Devices</h3>
 			<button
@@ -47,20 +53,27 @@
 				</div>
 			{/each}
 		</div>
-	{:else}
-		<button class="add tile row-tile" onclick={() => (view = 'link')}>
-			<span class="plus tile"><Icon name="plus" size={13} /></span>
-			<span>Link a device<small class="muted">Sync chats across your devices</small></span>
-		</button>
-	{/if}
-</section>
+	</section>
+{:else}
+	<button
+		class="icon-button"
+		aria-label="Link a device"
+		title="Link a device"
+		onclick={() => (view = 'link')}><Icon name="device" /></button
+	>
+{/if}
 
 <DeviceDialog bind:view {sync} />
 
 <style>
 	section {
 		padding: 6px 8px 8px;
-		border-top: var(--hairline) solid var(--rule);
+		inset: min(40vh, calc(var(--titlebar, 0px) + 200px)) auto auto var(--rail);
+		width: min(var(--sidebar), calc(100vw - var(--rail) - 12px));
+		margin: 0;
+		background: var(--panel);
+		color: var(--bone);
+		box-shadow: var(--shadow-float);
 	}
 
 	.head {
@@ -136,42 +149,6 @@
 	.device:hover .icon,
 	.device .icon:focus-visible {
 		opacity: 1;
-	}
-
-	.add {
-		width: 100%;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 7px 8px;
-		color: var(--ash);
-		text-align: left;
-	}
-
-	.add:hover {
-		background-color: var(--steel);
-		color: var(--bone);
-	}
-
-	.plus {
-		width: 22px;
-		height: 22px;
-		flex: none;
-		display: grid;
-		place-items: center;
-		--line: var(--edge);
-		border-style: dashed;
-		color: var(--slate);
-	}
-
-	.add:hover .plus {
-		--line: var(--slate);
-		color: var(--bone);
-	}
-
-	small {
-		display: block;
-		font-size: var(--fs-label);
 	}
 
 	/* touch screens have no hover to show it */

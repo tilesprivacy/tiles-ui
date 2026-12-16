@@ -13,10 +13,10 @@ export const running = (download: Download) =>
 const GPU_SPARE = 1.5e9;
 
 // whether a model's file fits in GPU memory. '' when that's not known
-export function fit(model: Model, vram: number | null | undefined) {
+export function fit(model: Model, vram: number | null | undefined, gpu = 'GPU') {
 	if (!vram || !isListed(model) || !model.total) return '';
 	return model.total + GPU_SPARE <= vram
-		? 'Fits your GPU'
+		? `Fits your ${gpu}`
 		: 'Bigger than your GPU, part runs on the CPU';
 }
 

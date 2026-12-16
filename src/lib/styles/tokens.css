@@ -1,24 +1,25 @@
-/* every value the UI is styled with, in step with the menu bar app */
+/* shared by the web and desktop apps */
 
 :root {
 	/* yellow marks what's live, what's on and where you are. a touch on every screen, never a big fill */
-	--signal: #f7ff61;
-	--void: #111111; /* the page */
-	--panel: #161616; /* the sidebar, dialogs and menus */
-	--steel: #1d1d1d; /* what you type into or press */
-	--lift: #262626; /* steel, hovered */
-	--bone: #ffffff;
+	--signal: #f3ff35;
+	--void: #19191b; /* the page */
+	--panel: #111113; /* the rail, dialogs and menus */
+	--steel: #222325; /* what you type into or press */
+	--lift: #303136; /* steel, hovered */
+	--bone: #eeeef0;
 	--ash: #d4d4d8;
-	--slate: #8f8f9a;
-	--rule: rgba(255, 255, 255, 0.1);
+	--slate: #b2b3bd;
+	--rule: #303136;
 	--edge: rgba(255, 255, 255, 0.2); /* a rule that's hovered or holds focus */
-	--alert: #ff5f52;
+	--alert: #ff9083;
 	/* a small part raised off the surface, lit along its top edge */
 	--shadow-raised:
 		inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.55),
 		0 2px 6px -1px rgb(0 0 0 / 0.45);
-	/* under what sits above the page, the composer and menus */
-	--shadow-float: 0 10px 30px -8px rgb(0 0 0 / 0.6);
+	/* under what sits above the page, dialogs, composer and chamfered popovers */
+	--shadow-float: 0 3px 6px rgb(0 0 0 / 0.45);
+	--shadow-drop: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45));
 
 	/* code gets colours of its own, pale enough to sit beside the signal */
 	--code-text: var(--ash);
@@ -33,37 +34,56 @@
 	--code-removed: var(--alert);
 
 	/* zoom for the whole UI, sizes below are at 1 */
-	--zoom: 1.15;
+	--zoom: 1;
 
-	--font-ui: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
-	--font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+	--font-ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+	--font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 	--fs-brand: 16px; /* the name beside the logo */
 	--fs-badge: 7px; /* the release stage beside the name */
-	/* Geist's capitals sit above the middle of their line, this brings them to centre */
-	--brand-drop: 0.035em;
+	--brand-drop: 0px;
 	--fs-read: 14px; /* chat text */
-	--fs-title: 13px;
+	--fs-title: 14px;
 	--fs-body: 12px;
-	--fs-label: 11px;
-	--fs-mono: 11px;
-	--fs-chip: 10px;
-	--tracking-chip: 0.03em;
+	--fs-label: 12px;
+	--fs-mono: 14px;
+	--fs-chip: 12px;
+	--tracking-chip: 0.04em;
 	--tracking-display: -0.02em;
-	--lh-read: 1.65;
+	--lh-read: 22px;
+	--lh-small: 20px;
+	--lh-mono: 18px;
+	--lh-label: 16px;
 
-	/* the cut corner every tile has, larger on larger things */
+	--space-4: 4px;
+	--space-8: 8px;
+	--space-12: 12px;
+	--space-16: 16px;
+	--space-24: 24px;
+	--space-32: 32px;
+
+	/* keep the cut the same size on every surface */
 	--hairline: 1px;
-	--radius-s: 3px; /* the corner a prompt points from */
-	--radius: 6px; /* chips, buttons, fields and rows */
-	--radius-m: 10px; /* cards, menus and messages */
-	--radius-l: 14px; /* the composer and dialogs */
+	--chamfer: 10px;
+	--cut-right: polygon(
+		0 0,
+		100% 0,
+		100% calc(100% - var(--chamfer)),
+		calc(100% - var(--chamfer)) 100%,
+		0 100%
+	);
+	--cut-left: polygon(0 0, 100% 0, 100% 100%, var(--chamfer) 100%, 0 calc(100% - var(--chamfer)));
+	--radius-s: 0px;
+	--radius: 0px;
+	--radius-m: 0px;
+	--radius-l: 0px;
 
 	/* how far the thread fades under the header and the composer */
 	--fade: 28px;
 
-	/* the sidebar, and the rail it closes to: a row's icon with the same space on both sides */
-	--sidebar: 264px;
-	--rail: 49px;
+	--rail: 56px;
+	--sidebar: clamp(248px, 24vw, 320px);
+	--header: 53px;
+	--thread: 720px;
 
 	--dur-push: 180ms;
 	--dur-state: 140ms;

@@ -2,6 +2,8 @@
 	import '#lib/styles/base.css';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { MediaQuery } from 'svelte/reactivity';
+	import ShareChat from '#lib/components/ShareChat.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Onboarding from '#lib/components/Onboarding.svelte';
 	import Settings from '#lib/components/Settings.svelte';
@@ -16,13 +18,69 @@
 	import { settings } from '#lib/state/settings.svelte.ts';
 	import { tiles } from '#lib/state/tiles.svelte.ts';
 	import { desktop } from '#lib/desktop.ts';
+	import { installSmoothScroll } from '#lib/smooth-scroll.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	let searching = $state(false);
 	let settingsOpen = $state(false);
+	let settingsDialog = $state<ReturnType<typeof Settings>>();
 	let menuOpen = $state(false);
+	let privacyOpen = $state(false);
+	let privacyWrap = $state<HTMLDivElement>();
+	const mobile = new MediaQuery('(max-width: 767px)');
+	const modelsOpen = $derived(page.url.pathname === '/models');
+	const collapsed = $derived(!mobile.current && (modelsOpen || !settings.sidebarOpen));
+
+	function openAccount() {
+		menuOpen = false;
+		privacyOpen = false;
+		settingsDialog?.openAccount();
+	}
+
+	function closeOverlays() {
+		settingsOpen = false;
+		menuOpen = false;
+		privacyOpen = false;
+	}
+
+	function toggleSettings() {
+		menuOpen = false;
+		privacyOpen = false;
+		settingsOpen = !settingsOpen;
+	}
+
+	$effect(() => {
+		if (!privacyOpen) return;
+		const outside = (e: MouseEvent) => {
+			if (!privacyWrap?.contains(e.target as Node)) privacyOpen = false;
+		};
+		const esc = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				privacyOpen = false;
+			}
+		};
+		document.addEventListener('mousedown', outside);
+		window.addEventListener('keydown', esc);
+		return () => {
+			document.removeEventListener('mousedown', outside);
+			window.removeEventListener('keydown', esc);
+		};
+	});
+
+	function toggleSidebar() {
+		if (mobile.current) menuOpen = !menuOpen;
+		else settings.sidebarOpen = collapsed;
+		searching = false;
+	}
+
+	function toggleSearch() {
+		if (document.querySelector('dialog:modal:not(#search)')) return;
+		menuOpen = false;
+		searching = !searching;
+	}
 
 	tiles.boot();
 
@@ -63,7 +121,14 @@
 		return () => window.removeEventListener('tiles:open', open);
 	});
 
-	afterNavigate(() => (menuOpen = false));
+	$effect(() => installSmoothScroll());
+
+	afterNavigate(() => {
+		menuOpen = false;
+		searching = false;
+		settingsOpen = false;
+		privacyOpen = false;
+	});
 
 	// newest first, up goes to a newer chat
 	function step(by: number) {
@@ -73,15 +138,20 @@
 	}
 
 	function shortcut(e: KeyboardEvent) {
-		// from anywhere, not only the search box. a dialog takes its own Escape
-		if (e.key === 'Escape' && searching && !(e.target as Element).closest('dialog')) {
-			searching = false;
+		// dialogs and popovers handle escape first
+		if (e.key === 'Escape' && !document.querySelector('dialog:modal, :popover-open')) {
+			if (searching) searching = false;
+			else if (settingsOpen) settingsOpen = false;
+			else if (mobile.current && menuOpen) menuOpen = false;
+			else return;
+			e.preventDefault();
 			return;
 		}
 		if (!(e.metaKey || e.ctrlKey) || tiles.phase !== 'ready') return;
 		const key = e.key.toLowerCase();
-		if (key === 'k') searching = !searching;
-		else if (key === 'b') settings.sidebarOpen = !settings.sidebarOpen;
+		if (key === 'k') toggleSearch();
+		else if (searching || settingsOpen) return;
+		else if (key === 'b') toggleSidebar();
 		else if (key === 'o' && e.shiftKey) goto('/');
 		else if (e.shiftKey && (key === 'arrowup' || key === 'arrowdown'))
 			step(key === 'arrowup' ? -1 : 1);
@@ -94,35 +164,112 @@
      focus back after a click or an Escape, and WebKitGTK sends no pointerdown to listen for -->
 <svelte:window
 	onkeydown={shortcut}
-	onkeydowncapture={(e) => e.key === 'Tab' && delete document.documentElement.dataset.input}
+	onkeydowncapture={(e) => e.key === 'Tab' && (document.documentElement.dataset.input = 'keyboard')}
 	onmousedowncapture={() => (document.documentElement.dataset.input = 'pointer')}
 />
 
-<div class="window" class:chrome={!!desktop()?.titlebar}>
-	{#if desktop()?.titlebar}
+<div
+	class="window"
+	class:chrome={!!desktop()?.titlebar && tiles.phase !== 'ready'}
+	class:mac={!!desktop()?.titlebar?.lights}
+>
+	{#if desktop()?.titlebar && tiles.phase !== 'ready'}
 		<Titlebar />
 	{/if}
 	<div class="view">
 		{#if tiles.phase === 'ready'}
-			<div class="shell" class:menu={menuOpen}>
+			<div class="shell" class:menu={mobile.current && menuOpen}>
 				{#if tiles.offline}
 					<p class="offline" role="alert"><span class="spin"></span>Tiles stopped. Reconnecting…</p>
 				{/if}
-				<Sidebar bind:searching onsettings={() => (settingsOpen = true)} />
+				<Sidebar
+					{searching}
+					{collapsed}
+					onsearch={toggleSearch}
+					{settingsOpen}
+					onsettings={toggleSettings}
+					onaccount={openAccount}
+					onnavigate={closeOverlays}
+				/>
 				<button class="scrim" aria-label="Close the menu" onclick={() => (menuOpen = false)}
 				></button>
-				<main>
-					<button
-						class="menu-button tile row-tile"
-						aria-label="Open the menu"
-						onclick={() => (menuOpen = true)}
-					>
-						<Icon name="sidebar" />
-					</button>
+				<main class:chat={!modelsOpen} inert={settingsOpen || (mobile.current && menuOpen)}>
+					{#if settingsOpen}
+						<div class="header-space"></div>
+					{:else}
+						<Titlebar title={modelsOpen ? 'Models' : undefined}>
+							<button
+								class="menu-button icon-button"
+								aria-label="Open the menu"
+								onclick={toggleSidebar}
+							>
+								<Icon name="sidebar" />
+							</button>
+							{#if !modelsOpen}
+								<div class="sidebar-toggle">
+									<button
+										class="toggle icon-button"
+										aria-label={collapsed ? 'Open the sidebar' : 'Close the sidebar'}
+										onclick={toggleSidebar}
+									>
+										<Icon name="sidebar" />
+									</button>
+									<span class="control-tip" aria-hidden="true"
+										>{collapsed ? 'Expand' : 'Collapse'}</span
+									>
+								</div>
+							{/if}
+							{#snippet webClose()}
+								{#if modelsOpen}
+									<a href="/" class="icon-button" aria-label="Close models" title="Close models"
+										><Icon name="close" /></a
+									>
+								{/if}
+							{/snippet}
+						</Titlebar>
+					{/if}
+					{#if !modelsOpen}
+						<div class="actions">
+							<div class="privacy-wrap" bind:this={privacyWrap}>
+								<button
+									type="button"
+									class="icon-button secure-button"
+									aria-label="Chat privacy"
+									aria-expanded={privacyOpen}
+									aria-controls="privacy-card"
+									onclick={() => (privacyOpen = !privacyOpen)}><Icon name="secure" /></button
+								>
+								<div
+									id="privacy-card"
+									class="privacy-card chat-popover"
+									class:open={privacyOpen}
+									role="region"
+									aria-label="Chat privacy"
+								>
+									<h2 class="mono-label">This chat is secure</h2>
+									<p>
+										Tiles runs the model locally. {devices.list.length
+											? 'You can share messages by link or sync them with linked devices.'
+											: 'Your messages stay on this device unless you share them.'}
+									</p>
+								</div>
+							</div>
+							{#key [page.params.id, tiles.atproto?.did].join(':')}
+								<ShareChat id={page.params.id} onaccount={openAccount} />
+							{/key}
+						</div>
+					{/if}
 					{@render children()}
 				</main>
 			</div>
-			<Settings bind:open={settingsOpen} />
+			{#if searching}
+				{#await import('#lib/components/Search.svelte') then { default: Search }}
+					<Search onclose={() => (searching = false)} onsettings={() => (settingsOpen = true)} />
+				{:catch}
+					<p class="offline" role="alert">Search couldn’t load. Close search and try again.</p>
+				{/await}
+			{/if}
+			<Settings bind:this={settingsDialog} bind:open={settingsOpen} />
 		{:else if tiles.phase === 'welcome'}
 			<Onboarding />
 		{:else}
@@ -150,22 +297,101 @@
 	.shell {
 		height: 100%;
 		display: grid;
-		grid-template-columns: auto 1fr;
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
 	}
 
 	main {
+		--gutter: clamp(12px, 4vw, 32px);
 		position: relative;
 		min-width: 0;
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		padding-top: var(--titlebar, 0);
+		container-type: inline-size;
 	}
 
-	/* under the title bar the app draws, not over it */
+	/* responsive chat thread & composer width: 720px default, scaling up to 1000px */
+	main.chat > :global(section) {
+		--thread: clamp(720px, calc(100cqi - 336px), 1000px);
+	}
+
+	.header-space {
+		flex: 0 0 var(--header);
+	}
+	.mac :global(.rail) {
+		padding-top: 36px;
+	}
+	.actions {
+		--action-top: calc(var(--header) - var(--hairline) + var(--space-24));
+		--action-right: var(--space-24);
+		display: flex;
+		gap: var(--space-8);
+		position: absolute;
+		top: var(--action-top);
+		right: var(--action-right);
+		z-index: 6;
+	}
+	/* give the buttons a row when the messages would run underneath */
+	@container (width < 944px) {
+		.actions {
+			--action-right: var(--space-12);
+			position: relative;
+			top: auto;
+			right: auto;
+			align-self: flex-end;
+			margin: var(--space-8) var(--action-right) var(--space-4);
+		}
+	}
+	.sidebar-toggle {
+		position: relative;
+	}
+	.privacy-wrap {
+		position: relative;
+	}
+	.secure-button,
+	.secure-button:hover:not(:disabled) {
+		color: var(--signal);
+	}
+	.privacy-card {
+		position: absolute;
+		top: calc(100% + 10px);
+		right: 0;
+		width: min(370px, calc(100vw - 76px));
+		padding: var(--space-16);
+		z-index: 20;
+		visibility: hidden;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity var(--dur-state);
+	}
+	.privacy-card.open {
+		visibility: visible;
+		opacity: 1;
+		pointer-events: auto;
+	}
+	@media (any-hover: hover) {
+		.privacy-wrap:has(> button:hover) .privacy-card:not(.open) {
+			visibility: visible;
+			opacity: 1;
+			transition-delay: 200ms;
+		}
+	}
+	:global(:root:not([data-input='pointer']))
+		.privacy-wrap:has(> button:focus-visible)
+		.privacy-card:not(.open) {
+		visibility: visible;
+		opacity: 1;
+	}
+	.privacy-card p {
+		margin-top: var(--space-8);
+		font-size: var(--fs-read);
+		line-height: var(--lh-read);
+		color: var(--slate);
+	}
 	.offline {
 		position: absolute;
-		inset: var(--titlebar, 0) 0 auto;
+		inset: var(--header) 0 auto;
 		z-index: 40;
 		display: flex;
 		align-items: center;
@@ -195,12 +421,16 @@
 			position: fixed;
 			inset: 0 auto 0 0;
 			z-index: 30;
-			width: min(288px, 85vw);
+			visibility: hidden;
 			translate: -100% 0;
-			transition: translate var(--dur-push) var(--ease-push);
+			transition:
+				translate var(--dur-push) var(--ease-push),
+				visibility 0s var(--dur-push);
 		}
 
 		.menu > :global(nav) {
+			visibility: visible;
+			transition-delay: 0s;
 			translate: 0 0;
 		}
 
@@ -215,14 +445,9 @@
 
 		.menu-button {
 			display: grid;
-			place-items: center;
-			position: absolute;
-			top: 10px;
-			left: 10px;
-			z-index: 5;
-			width: 32px;
-			height: 32px;
-			color: var(--slate);
+		}
+		.sidebar-toggle {
+			display: none;
 		}
 	}
 </style>

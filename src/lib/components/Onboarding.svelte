@@ -4,7 +4,7 @@
 	import Logo from './Logo.svelte';
 	import ModelPicker from './ModelPicker.svelte';
 	import Progress from './Progress.svelte';
-	import { percent, size } from '#lib/format.ts';
+	import { percent, size, vram } from '#lib/format.ts';
 	import { about, engine, installing } from '#lib/state/engine.svelte.ts';
 	import { describe, isListed, models, running } from '#lib/state/models.svelte.ts';
 	import { tiles } from '#lib/state/tiles.svelte.ts';
@@ -17,40 +17,63 @@
 	let handle = $state('');
 	let signIn: AbortController | null = $state(null);
 	let picked = $state<string | null>(null);
-	let started = $state(false);
+	let started = $state<string | null>(null);
 
 	const chosen = $derived(models.list.find((m) => m.model === picked));
 	const listed = $derived(chosen && isListed(chosen) ? chosen : undefined);
 	const info = $derived(chosen ? describe(chosen) : undefined);
-	const free = $derived(models.list.find(isListed)?.free_disk);
+	const free = $derived(listed?.free_disk ?? models.list.find(isListed)?.free_disk);
 	const gpuSetup = $derived(engine.status);
-	// the engine auto picks, as the daemon describes it
-	const best = $derived(gpuSetup?.engines.find((e) => e.engine === gpuSetup.engine));
+	// keep the recommendation when switching back from the CPU
+	const best = $derived(
+		gpuSetup?.engines.find((e) => e.engine === gpuSetup.auto && !e.unavailable)
+	);
 	// engines to download instead, the CPU has its own button
 	const others = $derived(
 		gpuSetup?.engines.filter((e) => !e.unavailable && e.download > 0 && e !== best) ?? []
 	);
 	let pickedEngine = $state<EngineName | null>(null);
+	let othersOpen = $state(false);
 	const chosenEngine = $derived(others.find((e) => e.engine === pickedEngine) ?? best);
 	const engineInstall = $derived(gpuSetup?.download);
+	const showChoices = $derived(
+		!!best?.download &&
+			engineInstall &&
+			!installing(engineInstall) &&
+			(gpuSetup?.needs_download || gpuSetup?.engine === 'cpu')
+	);
 
-	// the GPU step. a llama-server set by hand needs no engine
 	$effect(() => {
 		if (step !== 3) return;
-		engine.load().then(() => {
-			// nothing to set up: a llama-server set by hand, or a Mac's Metal
-			if (engine.status?.override || engine.apple) step = 4;
-		});
+		engine.load();
+	});
+
+	$effect(() => {
+		// a custom server already has an engine
+		if (step === 3 && gpuSetup?.override) step = 4;
 	});
 
 	$effect(() => {
 		if (step !== 4) return;
-		models.load().then(() => {
-			const start = models.list.find((m) => m.current) ?? models.list.find((m) => m.default);
-			picked ??= start?.model ?? null;
-		});
+		models.load();
 		models.watch();
 	});
+
+	$effect(() => {
+		if (step === 4 && !picked)
+			picked = models.inUse?.model ?? models.list.find(isListed)?.model ?? null;
+	});
+
+	function enter(section: HTMLElement) {
+		section.closest('main')?.scrollTo(0, 0);
+		if (matchMedia('(pointer: fine)').matches)
+			section.querySelector<HTMLInputElement>('form input')?.focus();
+	}
+
+	function move(next: number) {
+		error = '';
+		step = next;
+	}
 
 	async function attempt(work: () => Promise<unknown>) {
 		busy = true;
@@ -85,13 +108,21 @@
 	// the engine downloads in the background while a model is picked
 	const downloadEngine = () =>
 		attempt(async () => {
-			if (chosenEngine && chosenEngine !== best) await engine.select(chosenEngine.engine);
-			await engine.download();
+			if (!chosenEngine) return;
+			if (chosenEngine.engine !== gpuSetup?.engine || engineInstall?.state === 'failed')
+				await engine.select(chosenEngine.engine);
+			if (engine.status?.needs_download) await engine.download();
 			step = 4;
 		});
 	const useCpu = () => attempt(() => engine.select('cpu').then(() => (step = 4)));
 
-	const download = () => attempt(() => models.downloadToUse(picked!).then(() => (started = true)));
+	const download = () =>
+		attempt(async () => {
+			if (!picked) return;
+			const model = picked;
+			await models.downloadToUse(model);
+			started = model;
+		});
 	const use = () => attempt(() => models.use(picked!).then(finish));
 	const pause = () => attempt(() => models.pause(picked!));
 
@@ -100,337 +131,519 @@
 
 	// a model downloaded here moves setup on once it's done
 	$effect(() => {
-		if (started && info?.ready) finish();
+		if (step === 4 && started && started === picked && info?.ready) finish();
 	});
 </script>
 
 <main>
-	<form class="step" onsubmit={(e) => e.preventDefault()}>
-		<Logo size={34} />
-		<div class="steps" aria-label="Step {step} of 4">
+	<div class="stage">
+		<Logo />
+		<div class="steps mono-label muted" aria-live="polite">
 			{#each [1, 2, 3, 4] as n (n)}<i class:on={n <= step}></i>{/each}
 			<span>Step {step} of 4</span>
+			{#if step === 4 && !gpuSetup?.override}
+				<button class="back" disabled={busy} onclick={() => move(3)}
+					><Icon name="back" />Back</button
+				>
+			{/if}
 		</div>
-
-		{#if step === 1}
-			<h1>Welcome to Tiles</h1>
-			<p class="muted">Pick a nickname. It stays on this device.</p>
-			<!-- svelte-ignore a11y_autofocus -->
-			<input class="field" bind:value={nickname} placeholder="Nickname" maxlength="64" autofocus />
-			{#if error}<p class="error">{error}</p>{/if}
-			<button class="plate primary" disabled={busy || !nickname.trim()} onclick={createAccount}>
-				Create Tiles Account
-			</button>
-		{:else if step === 2}
-			<h1>Connect Atmosphere Account</h1>
-			<p class="muted">
-				Sign in with your Bluesky handle to share chats later. You can do this any time.
-			</p>
-			<input
-				class="field mono"
-				bind:value={handle}
-				placeholder="alice.bsky.social"
-				autocapitalize="off"
-				spellcheck="false"
-				disabled={!!signIn}
-			/>
-			{#if error}<p class="error">{error}</p>{/if}
-			{#if signIn}
-				<div class="wait tile">
-					<span class="spin"></span>
-					{#if tiles.authorizing}
-						<span>Waiting for your browser…</span>
-					{:else}
-						<span>Getting the sign-in page ready…</span>
-					{/if}
-					<button class="link" onclick={() => signIn?.abort()}>Cancel</button>
-				</div>
-			{:else}
-				<div class="row">
-					<button class="plate ghost" onclick={() => ((step = 3), (error = ''))}
-						>Skip for now</button
+		{#key step}
+			<section use:enter>
+				{#if step === 1}
+					<header>
+						<h1>Welcome to Tiles</h1>
+						<p>Pick a nickname. It stays on this device.</p>
+					</header>
+					<form
+						class="stack"
+						onsubmit={(e) => {
+							e.preventDefault();
+							if (!busy && nickname.trim()) createAccount();
+						}}
 					>
-					<button class="plate primary" disabled={!handle.trim()} onclick={connect}>Connect</button>
-				</div>
-			{/if}
-		{:else if step === 3}
-			<h1>Set up your GPU</h1>
-			<p class="muted">
-				Tiles runs models on your GPU when it can. That takes an engine, a one-time download.
-			</p>
-			{#if engine.reason && !gpuSetup}
-				<p class="error">{engine.reason}</p>
-				<button class="plate" onclick={() => engine.load()}>Try again</button>
-			{:else if !gpuSetup || !engineInstall}
-				<span class="spin"></span>
-			{:else}
-				<GpuCard gpu={engine.gpu} driver={gpuSetup.nvidia_driver} />
-				{#if error}<p class="error">{error}</p>{/if}
-				{#if installing(engineInstall)}
-					<p class="muted small">{engine.label(gpuSetup.engine)} is downloading.</p>
-					<button class="plate primary" onclick={() => (step = 4)}>Continue</button>
-				{:else if !gpuSetup.needs_download || !best}
-					<p class="muted small">
-						{gpuSetup.engine === 'cpu'
-							? 'Models run on the CPU. You can pick an engine any time in Settings.'
-							: `${engine.label(gpuSetup.engine)} is ready.`}
-					</p>
-					<button class="plate primary" onclick={() => (step = 4)}>Continue</button>
-				{:else}
-					<div class="engines" role="radiogroup" aria-label="Engine">
-						<button
-							type="button"
-							class="option tile row-tile"
-							role="radio"
-							aria-checked={chosenEngine === best}
-							onclick={() => (pickedEngine = null)}
-						>
-							<i></i>
-							<span>
-								<b>{best.label}</b><span class="chip best">Recommended</span>
-								<small class="muted">{about[best.engine]}</small>
-							</span>
-							<span class="muted">{size(best.download)}</span>
+						<input
+							class="field"
+							aria-label="Nickname"
+							bind:value={nickname}
+							placeholder="Nickname"
+							maxlength="64"
+							required
+							pattern={String.raw`.*\S.*`}
+						/>
+						<button class="plate primary" disabled={busy}>
+							{#if busy}<span class="spin"></span>{:else}<Icon name="user" />{/if}
+							Create a Local Account
 						</button>
-						{#if others.length}
-							<details class="others">
-								<summary>Other engines <Icon name="chevron" size={12} /></summary>
-								{#each others as other (other.engine)}
-									<button
-										type="button"
-										class="option tile row-tile"
-										role="radio"
-										aria-checked={chosenEngine === other}
-										onclick={() => (pickedEngine = other.engine)}
-									>
-										<i></i>
-										<span>
-											<b>{other.label}</b>
-											<small class="muted">{about[other.engine]}</small>
-										</span>
-										<span class="muted">{size(other.download)}</span>
-									</button>
-								{/each}
-							</details>
+						<p class="mono-label muted">Local-only identity · No cloud sign-up</p>
+					</form>
+				{:else if step === 2}
+					<header>
+						<h1>Connect Atmosphere Account</h1>
+						<p>
+							Sign in with your Bluesky or AT Protocol handle to share chats later. You can do this
+							any time.
+						</p>
+					</header>
+					<form
+						onsubmit={(e) => {
+							e.preventDefault();
+							if (!busy && handle.trim()) connect();
+						}}
+					>
+						<input
+							class="field handle"
+							aria-label="Bluesky or AT Protocol handle"
+							bind:value={handle}
+							placeholder="@ alice.bsky.social"
+							autocapitalize="off"
+							spellcheck="false"
+							disabled={!!signIn}
+							required
+							pattern={String.raw`.*[^@\s].*`}
+						/>
+						{#if signIn}
+							<div class="wait" role="status">
+								<span class="spin"></span>
+								{tiles.authorizing
+									? 'Waiting for your browser…'
+									: 'Getting the sign-in page ready…'}
+								<button type="button" class="plate ghost" onclick={() => signIn?.abort()}
+									>Cancel</button
+								>
+							</div>
+						{:else}
+							<div class="row">
+								<button type="button" class="plate ghost" onclick={() => move(3)}
+									>Skip for now</button
+								>
+								<button class="plate primary" disabled={busy}>Connect account</button>
+							</div>
 						{/if}
-					</div>
-					<div class="row">
-						<button class="plate ghost" disabled={busy} onclick={useCpu}>Use the CPU</button>
-						<button class="plate primary" disabled={busy || !chosenEngine} onclick={downloadEngine}>
-							Download {chosenEngine?.label}
-						</button>
-					</div>
-				{/if}
-			{/if}
-		{:else}
-			<h1>Download your model</h1>
-			<p class="muted">Tiles runs this model on your computer. Nothing you type leaves it.</p>
-			{#if models.reason}
-				<p class="error">{models.reason}</p>
-				<button class="plate" onclick={() => models.load()}>Try again</button>
-			{:else if listed && running(listed.download)}
-				<div class="model tile">
-					<b>{listed.label}</b>
-					<Progress download={listed.download} />
-				</div>
-				<div class="row">
-					<button class="plate ghost" disabled={busy} onclick={pause}>Pause</button>
-					<button class="plate" onclick={finish}>Explore Tiles meanwhile</button>
-				</div>
-			{:else}
-				<ModelPicker
-					options={models.list}
-					bind:value={picked}
-					vram={gpuSetup?.engine === 'cpu' ? null : engine.usableVram}
-				/>
-				{#if free != null}<p class="muted small">{size(free)} free on this computer</p>{/if}
-				{#if error}<p class="error">{error}</p>{/if}
-				{#if info?.ready}
-					<button class="plate primary" disabled={busy} onclick={use}>Start</button>
+					</form>
+				{:else if step === 3}
+					<header>
+						{#if engine.apple}
+							<h1>Your GPU is ready</h1>
+							<p>Tiles automatically uses Metal to run models on your Mac’s GPU.</p>
+						{:else}
+							<h1>Set up your GPU</h1>
+							<p>
+								Tiles runs models on your GPU when it can. That takes a one-time engine download.
+							</p>
+						{/if}
+					</header>
+					{#if engine.reason && !gpuSetup}
+						<p class="error" role="alert">{engine.reason}</p>
+						<button class="plate" onclick={() => engine.load()}>Try again</button>
+					{:else if !gpuSetup || !engineInstall}
+						<span class="spin" role="status" aria-label="Checking hardware"></span>
+					{:else}
+						<div class="stack">
+							<GpuCard gpu={engine.gpu} driver={gpuSetup.nvidia_driver} apple={engine.apple} />
+							{#if engine.apple}
+								<div class="metal">
+									<div>
+										Metal
+										<p class="small muted">Included with Tiles. No extra download needed.</p>
+									</div>
+									<span class="mono-label muted"><i class="live-dot"></i>In use</span>
+								</div>
+							{:else if installing(engineInstall)}
+								<p class="muted small">{engine.label(gpuSetup.engine)} is installing.</p>
+							{:else if !showChoices || !best}
+								<p class="muted small">
+									{gpuSetup.engine === 'cpu'
+										? 'Models run on the CPU. You can pick an engine any time in Settings.'
+										: `${engine.label(gpuSetup.engine)} is ready.`}
+								</p>
+							{:else}
+								<label class="summary" class:selected={chosenEngine === best}>
+									<input
+										type="radio"
+										name="engine"
+										checked={chosenEngine === best}
+										disabled={busy}
+										onchange={() => (pickedEngine = null)}
+									/>
+									<span class="description"
+										><strong>{best.label}</strong><span class="small">{about[best.engine]}</span
+										></span
+									>
+									<span class="meta mono-label muted"
+										><span class="recommended">Recommended</span>{size(best.download)}</span
+									>
+								</label>
+								{#if others.length}
+									<details bind:open={othersOpen}>
+										<summary>Other engines <Icon name="chevron" /></summary>
+										{#each others as other (other.engine)}
+											<label class="option">
+												<input
+													type="radio"
+													name="engine"
+													checked={chosenEngine === other}
+													disabled={busy}
+													onchange={() => (pickedEngine = other.engine)}
+												/>
+												<span
+													><strong>{other.label}</strong><span class="small muted"
+														>{about[other.engine]}</span
+													></span
+												>
+												<span class="mono-label muted">{size(other.download)}</span>
+											</label>
+										{/each}
+									</details>
+								{/if}
+								<div class="row">
+									<button class="plate ghost" disabled={busy} onclick={useCpu}
+										>Use CPU instead</button
+									>
+									<button
+										class="plate primary"
+										disabled={busy || !chosenEngine}
+										onclick={downloadEngine}
+									>
+										{gpuSetup.installed?.engine === chosenEngine?.engine ? 'Use' : 'Download'}
+										{chosenEngine?.label}
+									</button>
+								</div>
+							{/if}
+						</div>
+						{#if !showChoices}
+							<button class="plate primary" onclick={() => move(4)}>Continue</button>
+						{/if}
+					{/if}
 				{:else}
-					<button
-						class="plate primary"
-						disabled={busy || !listed || info?.blocked}
-						onclick={download}
-					>
-						{listed?.download.state === 'paused' ? 'Continue download' : 'Download and start'}
-					</button>
+					<header>
+						<h1>Download your model</h1>
+						<p>Tiles runs this model locally on your computer. Nothing you type leaves it.</p>
+					</header>
+					{#if models.reason}
+						<p class="error" role="alert">{models.reason}</p>
+						<button class="plate" onclick={() => models.load()}>Try again</button>
+					{:else if listed && running(listed.download)}
+						<div class="stack" role="status">
+							<strong>{listed.label}</strong>
+							<Progress download={listed.download} />
+						</div>
+						<div class="row">
+							<button class="plate ghost" disabled={busy} onclick={pause}>Pause</button>
+							<button class="plate primary" disabled={busy} onclick={finish}
+								>Explore Tiles meanwhile</button
+							>
+						</div>
+					{:else}
+						<div class="model">
+							<div class="summary selected">
+								<ModelPicker
+									options={models.list}
+									bind:value={picked}
+									disabled={busy}
+									vram={gpuSetup?.engine === 'cpu' ? null : engine.usableVram}
+									gpuLabel={!engine.apple && engine.gpu?.vram
+										? `${vram(engine.gpu.vram)} GPU`
+										: 'GPU'}
+								/>
+							</div>
+							{#if free != null}<p class="mono-label muted">{size(free)} free</p>{/if}
+							{#if info?.hint}<p class="small muted">{info.hint}</p>{/if}
+						</div>
+						<div class="stack">
+							{#if info?.ready}
+								<button class="plate primary" disabled={busy} onclick={use}>Start</button>
+							{:else}
+								<button
+									class="plate primary"
+									disabled={busy || !listed || info?.blocked || !!models.active}
+									onclick={download}
+								>
+									<Icon name="download" />
+									{listed?.download.state === 'paused' ? 'Continue download' : 'Download & Start'}
+								</button>
+							{/if}
+							<button class="plate ghost skip" disabled={busy} onclick={finish}>Skip for now</button
+							>
+						</div>
+					{/if}
+					{#if engineInstall?.state === 'failed'}
+						<p role="alert" class="error">{engineInstall.reason}</p>
+					{:else if engineInstall?.state === 'downloading'}
+						<p class="muted small">
+							{engine.label(engineInstall.engine)} is downloading in the background, {percent(
+								engineInstall.done,
+								engineInstall.total
+							)}%
+						</p>
+					{/if}
 				{/if}
-				<button class="link" onclick={finish}>Skip for now</button>
-			{/if}
-			{#if engineInstall?.state === 'downloading'}
-				<p class="muted small">
-					{engine.label(engineInstall.engine)} is downloading in the background, {percent(
-						engineInstall.done,
-						engineInstall.total
-					)}%
-				</p>
-			{/if}
-		{/if}
-	</form>
+				{#if error}<p role="alert" class="error">{error}</p>{/if}
+			</section>
+		{/key}
+	</div>
 </main>
 
 <style>
 	main {
 		height: 100%;
 		display: grid;
-		place-items: center;
-		padding: 24px;
+		align-content: safe center;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+		padding: calc(var(--titlebar, 0px) + var(--space-24)) var(--space-24) var(--space-24);
 	}
 
-	.step {
-		width: min(400px, 100%);
-		display: grid;
-		gap: 18px;
+	.stage {
+		width: min(440px, 100%);
+		margin: 0 auto;
+		overflow-wrap: anywhere;
+	}
+
+	.steps,
+	.back,
+	.wait,
+	.metal,
+	.metal span {
+		display: flex;
+		align-items: center;
 	}
 
 	.steps {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		font-size: var(--fs-body);
-		color: var(--slate);
+		height: 24px;
+		gap: var(--space-4);
+		margin-top: var(--space-16);
 	}
-
 	.steps i {
-		width: 28px;
-		height: 3px;
+		width: 24px;
+		height: 2px;
 		background: var(--rule);
+		transition: background var(--dur-state);
 	}
-
 	.steps i.on {
 		background: var(--signal);
 	}
-
 	.steps span {
-		margin-left: 8px;
+		margin-left: var(--space-8);
 	}
-
-	h1 {
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: var(--tracking-display);
-	}
-
-	h1 + p {
-		margin-top: -10px;
-	}
-
-	.plate {
-		padding: 11px 14px;
-	}
-
-	.row {
-		display: flex;
-		gap: 10px;
-	}
-
-	.row > * {
-		flex: 1;
-	}
-
-	.wait {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		--r: var(--radius-m);
-		padding: 12px 14px;
-		color: var(--ash);
-	}
-
-	.wait .link {
+	.back {
 		margin-left: auto;
+		gap: var(--space-8);
+		text-transform: inherit;
+		letter-spacing: inherit;
+		min-height: 24px;
 	}
-
-	.link {
-		justify-self: center;
-		color: var(--slate);
-		text-decoration: underline;
-		text-underline-offset: 3px;
-	}
-
-	.model {
-		display: grid;
-		gap: 12px;
-		--r: var(--radius-m);
-		padding: 14px;
-	}
-
-	.small {
-		font-size: var(--fs-body);
-		margin-top: -8px;
-	}
-
-	.engines {
-		display: grid;
-		gap: 4px;
-	}
-
-	.option {
-		width: 100%;
-		display: grid;
-		grid-template-columns: auto 1fr auto;
-		align-items: center;
-		gap: 12px;
-		padding: 10px 12px;
-		text-align: left;
-	}
-
-	.option:hover,
-	.option[aria-checked='true'] {
-		background-color: var(--steel);
-	}
-
-	.option small {
-		display: block;
-		font-size: var(--fs-body);
-	}
-
-	.option b {
-		font-weight: 600;
-	}
-
-	/* a square radio, yellow once it's picked */
-	.option i {
-		width: 13px;
-		height: 13px;
-		border: var(--hairline) solid var(--slate);
-	}
-
-	.option[aria-checked='true'] i {
-		border-color: var(--signal);
-		background: var(--signal);
-		box-shadow: inset 0 0 0 2px var(--void);
-	}
-
-	.best {
-		--line: color-mix(in srgb, var(--signal) 40%, transparent);
-		margin-left: 8px;
-		color: var(--signal);
-	}
-
-	.others summary {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 6px 12px;
-		list-style: none;
-		cursor: pointer;
-		font-size: var(--fs-body);
-		color: var(--slate);
-	}
-
-	.others summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.others summary:hover {
+	.back:hover {
 		color: var(--bone);
 	}
 
-	.others[open] summary :global(svg) {
+	section,
+	form,
+	.stack,
+	.model,
+	header {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-24);
+	}
+	section {
+		margin-top: var(--space-24);
+		animation: surface-in var(--dur-push) var(--ease-push);
+	}
+	.stack {
+		gap: var(--space-12);
+	}
+	header,
+	.model {
+		gap: var(--space-8);
+	}
+	h1,
+	strong {
+		font-size: var(--fs-title);
+		font-weight: 600;
+	}
+	header p {
+		color: var(--slate);
+	}
+	header p,
+	.small,
+	.wait {
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
+	}
+	.field {
+		height: 44px;
+	}
+	.handle {
+		font: 500 var(--fs-label)/var(--lh-label) var(--font-mono);
+		letter-spacing: var(--tracking-chip);
+	}
+	.handle::placeholder {
+		text-transform: uppercase;
+	}
+	.plate {
+		min-height: 46px;
+		white-space: normal;
+	}
+	.ghost {
+		color: var(--slate);
+	}
+	.skip {
+		min-height: 30px;
+		padding: var(--space-4);
+	}
+	.row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-12);
+	}
+	.row .plate {
+		min-height: 44px;
+	}
+	.wait {
+		gap: var(--space-12);
+	}
+	.wait button {
+		margin-left: auto;
+	}
+	.metal {
+		background: var(--steel);
+		clip-path: var(--cut-right);
+		padding: var(--space-16);
+		justify-content: space-between;
+		gap: var(--space-8);
+	}
+	.metal span {
+		gap: var(--space-8);
+		padding: var(--space-4) var(--space-12);
+		background: var(--void);
+		white-space: nowrap;
+	}
+	.summary {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-12);
+		clip-path: var(--cut-right);
+		background: var(--steel);
+		padding: var(--space-12) var(--space-16) var(--space-12) 34px;
+		cursor: pointer;
+		transition: background-color var(--dur-state);
+	}
+	.summary:hover {
+		background: var(--lift);
+	}
+	.summary:has(:focus-visible) {
+		outline: 1px solid var(--signal);
+		outline-offset: -2px;
+	}
+	.summary.selected::before {
+		content: '';
+		position: absolute;
+		inset: 12px auto 12px 0;
+		width: 2px;
+		background: var(--signal);
+	}
+	.summary input {
+		position: absolute;
+		opacity: 0;
+	}
+	.model .summary {
+		min-height: 83px;
+		padding: 0;
+		overflow: visible;
+		clip-path: none;
+		background: transparent;
+	}
+	.model .summary:hover {
+		background: transparent;
+	}
+	.model .summary.selected::before {
+		display: none;
+	}
+	.description {
+		max-width: 199px;
+	}
+	.summary :global(.recommended) {
+		color: var(--signal);
+		box-shadow: inset 0 0 0 1px;
+		padding: 2px var(--space-8);
+	}
+	.meta {
+		display: grid;
+		align-self: stretch;
+		justify-items: end;
+		align-content: space-between;
+	}
+	.option {
+		display: grid;
+		align-items: center;
+		gap: var(--space-12);
+		grid-template-columns: auto 1fr auto;
+		cursor: pointer;
+		padding-block: var(--space-8);
+	}
+	.option:hover {
+		background: var(--steel);
+	}
+	.option .small,
+	.description .small {
+		display: block;
+	}
+	@media (forced-colors: none) {
+		.option input {
+			appearance: none;
+			width: 16px;
+			height: 16px;
+			background: url('../assets/icons/unchecked.svg') center no-repeat;
+			cursor: pointer;
+		}
+		.option input:checked {
+			background-image: url('../assets/icons/checked.svg');
+		}
+	}
+	summary {
+		display: flex;
+		align-items: center;
+		gap: var(--space-24);
+		min-height: 46px;
+		list-style: none;
+		cursor: pointer;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary:hover {
+		color: var(--slate);
+	}
+	summary :global(svg) {
+		transition: rotate var(--dur-push) var(--ease-push);
+	}
+	details[open] summary :global(svg) {
 		rotate: 180deg;
+	}
+	details[open] .option {
+		animation: fade-in var(--dur-state) ease-out;
+	}
+	@media (max-width: 420px) {
+		main {
+			padding-inline: var(--space-16);
+		}
+		.row {
+			grid-template-columns: 1fr;
+		}
+		.summary {
+			flex-wrap: wrap;
+			padding-left: var(--space-16);
+		}
+		.meta,
+		.summary :global(.meta) {
+			display: flex;
+			align-items: center;
+			gap: var(--space-12);
+		}
+		.steps i {
+			width: 16px;
+		}
 	}
 </style>

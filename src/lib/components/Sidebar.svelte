@@ -4,20 +4,63 @@
 	import Devices from './Devices.svelte';
 	import Icon from './Icon.svelte';
 	import Logo from './Logo.svelte';
-	import { desktop } from '#lib/desktop.ts';
 	import { keys, percent, size, timeLeft } from '#lib/format.ts';
 	import { models } from '#lib/state/models.svelte.ts';
 	import { sessions } from '#lib/state/sessions.svelte.ts';
 	import { settings } from '#lib/state/settings.svelte.ts';
 
 	let {
-		searching = $bindable(false),
-		onsettings
-	}: { searching?: boolean; onsettings: () => void } = $props();
+		searching = false,
+		settingsOpen,
+		onsettings,
+		onaccount,
+		onnavigate,
+		collapsed,
+		onsearch
+	}: {
+		searching?: boolean;
+		settingsOpen: boolean;
+		onsettings: () => void;
+		onaccount: () => void;
+		onnavigate: () => void;
+		collapsed: boolean;
+		onsearch: () => void;
+	} = $props();
 
-	let query = $state('');
-	const rail = $derived(!settings.sidebarOpen);
-	const chrome = !!desktop()?.titlebar;
+	const filterOptions = [
+		{ value: 'all', label: 'All chats' },
+		{ value: 'generating', label: 'Generating' },
+		{ value: 'idle', label: 'Idle' }
+	] as const;
+
+	const sortOptions = ['A to Z', 'Z to A', 'Old to new', 'New to old'] as const;
+
+	let filter = $state<(typeof filterOptions)[number]['value']>('all');
+	let sort = $state<(typeof sortOptions)[number]>('New to old');
+	let openMenu = $state<'filter' | 'sort' | null>(null);
+	let filterWrap = $state<HTMLElement>();
+	let sortWrap = $state<HTMLElement>();
+
+	const groups = $derived(sessions.grouped());
+	const visibleGroups = $derived.by(() => {
+		const mapped = groups
+			.map(([name, rows]) => {
+				const filtered = rows.filter((session) => {
+					if (filter === 'generating') return sessions.busy.has(session.id);
+					if (filter === 'idle') return !sessions.busy.has(session.id);
+					return true;
+				});
+				const sorted = [...filtered];
+				if (sort === 'A to Z') sorted.sort((a, b) => a.name.localeCompare(b.name));
+				else if (sort === 'Z to A') sorted.sort((a, b) => b.name.localeCompare(a.name));
+				else if (sort === 'Old to new') sorted.reverse();
+				return [name, sorted] as const;
+			})
+			.filter(([, rows]) => rows.length > 0);
+		return sort === 'Old to new' ? [...mapped].reverse() : mapped;
+	});
+	const filterLabel = $derived(filterOptions.find((o) => o.value === filter)?.label ?? 'Filter');
+	const modelsOpen = $derived(page.url.pathname === '/models');
 
 	const active = $derived(models.active);
 	const progress = $derived(
@@ -31,273 +74,329 @@
 	});
 
 	$effect(() => {
-		if (!searching) query = '';
+		if (!openMenu) return;
+		const wrap = openMenu === 'filter' ? filterWrap : sortWrap;
+		const outside = (e: MouseEvent) => {
+			if (!wrap?.contains(e.target as Node)) openMenu = null;
+		};
+		const esc = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				e.stopPropagation();
+				openMenu = null;
+			}
+		};
+		document.addEventListener('mousedown', outside);
+		window.addEventListener('keydown', esc, true);
+		return () => {
+			document.removeEventListener('mousedown', outside);
+			window.removeEventListener('keydown', esc, true);
+		};
+	});
+
+	$effect(() => {
+		if (collapsed || settingsOpen) openMenu = null;
 	});
 </script>
 
-<nav class:rail aria-label="Tiles">
-	<div class="top">
-		<a class="brand" href="/" aria-label="New chat">
-			<Logo size={26} />
-			{#if !rail}
-				<span class="name">Tiles</span>
-				<span class="stage">Alpha</span>
-			{/if}
-		</a>
-		{#if !rail}
-			<div class="tools">
-				<button
-					class="icon tile row-tile"
-					aria-pressed={searching}
-					aria-label="Search chats"
-					title="Search chats  {keys('K')}"
-					onclick={() => (searching = !searching)}
-				>
-					<Icon name="search" />
-				</button>
-				<!-- the app's own title bar holds it, with back and forward -->
-				{#if !chrome}
-					<button
-						class="icon tile row-tile"
-						aria-label="Close the sidebar"
-						onclick={() => (settings.sidebarOpen = false)}
-					>
-						<Icon name="sidebar" />
-					</button>
-				{/if}
-			</div>
-		{/if}
-	</div>
-
-	{#if searching && !rail}
-		<label class="search tile">
-			<Icon name="search" size={14} />
-			<!-- svelte-ignore a11y_autofocus -->
-			<input
-				bind:value={query}
-				placeholder="Search chats"
-				spellcheck="false"
-				autocorrect="off"
-				autocapitalize="off"
-				autofocus
-			/>
+<nav aria-label="Tiles" class:collapsed>
+	<div class="rail">
+		<div class="rail-item brand-wrap">
+			<a class="brand" href="/" onclick={onnavigate} aria-label="New chat"><Logo size={32} /></a>
+			<span class="control-tip right" aria-hidden="true">New chat</span>
+		</div>
+		<div class="rail-item">
 			<button
-				type="button"
-				class="close tile row-tile"
-				aria-label="Close search"
-				title="Close search"
-				onclick={() => (searching = false)}
+				class="icon-button"
+				aria-pressed={searching}
+				aria-label="Universal search"
+				aria-haspopup="dialog"
+				aria-keyshortcuts="Control+k Meta+k"
+				onclick={onsearch}><Icon name="search" /></button
 			>
-				<Icon name="x" size={13} />
-			</button>
-		</label>
-	{:else}
-		<div class="actions">
-			<!-- a rail opens again from its first tile, the app's title bar has a button of its own -->
-			{#if rail && !chrome}
-				<button
-					class="act tile row-tile"
-					title="Open the sidebar"
-					onclick={() => (settings.sidebarOpen = true)}
-				>
-					<Icon name="sidebar" size={15} /><span>Open the sidebar</span>
-				</button>
-			{/if}
-			<a class="act tile row-tile" href="/" title="New chat">
-				<Icon name="plus" size={15} /><span>New chat</span><kbd>{keys('O', true)}</kbd>
-			</a>
-			<!-- an open sidebar has search beside the name -->
-			{#if rail}
-				<button
-					class="act tile row-tile"
-					title="Search"
-					onclick={() => ((settings.sidebarOpen = true), (searching = true))}
-				>
-					<Icon name="search" size={15} /><span>Search</span><kbd>{keys('K')}</kbd>
-				</button>
-			{/if}
+			{#if !searching}<span class="control-tip right" aria-hidden="true"
+					>Search <span class="mono-label"
+						><kbd>{keys('K').startsWith('⌘') ? '⌘' : 'Ctrl'}</kbd> + <kbd>K</kbd></span
+					></span
+				>{/if}
+		</div>
+		<div class="rail-item">
 			<a
-				class="act tile row-tile"
-				class:on={page.url.pathname === '/models'}
+				class="icon-button"
+				href={page.params.id ? page.url.pathname : '/'}
+				onclick={() => {
+					settings.sidebarOpen = true;
+					onnavigate();
+				}}
+				aria-label="Chats"
+				aria-current={!modelsOpen && !settingsOpen ? 'page' : undefined}><Icon name="chat" /></a
+			>
+			<span class="control-tip right" aria-hidden="true">Chats</span>
+		</div>
+		<div class="rail-item">
+			<a
+				class="icon-button"
 				href="/models"
-				title={tip || 'Models'}
+				onclick={onnavigate}
+				aria-current={modelsOpen && !settingsOpen ? 'page' : undefined}
+				aria-label="Models"
 			>
 				{#if active}
 					<span class="ring" style:--p="{progress}%"><Icon name="chip" size={11} /></span>
-					<span>Models</span><kbd>{progress}%</kbd>
 				{:else}
-					<Icon name="chip" size={15} /><span>Models</span>
+					<Icon name="chip" />
 				{/if}
 			</a>
-			<button class="act tile row-tile" title="Settings" onclick={onsettings}>
-				<Icon name="sliders" size={15} /><span>Settings</span>
-			</button>
+			<span class="control-tip right" aria-hidden="true">{tip || 'Models'}</span>
 		</div>
-	{/if}
-
-	{#if !rail}
+		<Devices />
+		<div class="rail-item">
+			<button
+				class="icon-button"
+				id="open-settings"
+				aria-label="Settings"
+				aria-pressed={settingsOpen}
+				onclick={onsettings}><Icon name="sliders" /></button
+			>
+			<span class="control-tip right" aria-hidden="true">Settings</span>
+		</div>
+		<div class="foot"><Account {onaccount} /></div>
+	</div>
+	<div class="panel" inert={collapsed || settingsOpen}>
+		<header>
+			<h2>Chats</h2>
+			<div class="control-wrap" bind:this={filterWrap}>
+				<button
+					type="button"
+					class="icon-button"
+					class:filtered={filter !== 'all'}
+					aria-label="Filter chats"
+					aria-haspopup="menu"
+					aria-expanded={openMenu === 'filter'}
+					onclick={() => (openMenu = openMenu === 'filter' ? null : 'filter')}
+				>
+					<Icon name="filter" />
+				</button>
+				<span class="control-tip" aria-hidden="true"
+					>{filter === 'all' ? 'Filter' : filterLabel}</span
+				>
+				{#if openMenu === 'filter'}
+					<div class="dropdown chat-popover" role="menu" aria-label="Filter chats">
+						{#each filterOptions as option (option.value)}
+							<button
+								type="button"
+								class="nav-item"
+								class:on={filter === option.value}
+								role="menuitemradio"
+								aria-checked={filter === option.value}
+								onclick={() => {
+									filter = option.value;
+									openMenu = null;
+								}}
+							>
+								<span>{option.label}</span>
+								{#if filter === option.value}<Icon name="check" size={12} />{/if}
+							</button>
+						{/each}
+					</div>
+				{/if}
+			</div>
+			<div class="control-wrap" bind:this={sortWrap}>
+				<button
+					type="button"
+					class="icon-button"
+					class:filtered={sort !== 'New to old'}
+					aria-label="Sort chats"
+					aria-haspopup="menu"
+					aria-expanded={openMenu === 'sort'}
+					onclick={() => (openMenu = openMenu === 'sort' ? null : 'sort')}
+				>
+					<Icon name="sort" />
+				</button>
+				<span class="control-tip" aria-hidden="true">{sort === 'New to old' ? 'Sort' : sort}</span>
+				{#if openMenu === 'sort'}
+					<div class="dropdown chat-popover" role="menu" aria-label="Sort chats">
+						{#each sortOptions as option (option)}
+							<button
+								type="button"
+								class="nav-item"
+								class:on={sort === option}
+								role="menuitemradio"
+								aria-checked={sort === option}
+								onclick={() => {
+									sort = option;
+									openMenu = null;
+								}}
+							>
+								<span>{option}</span>
+								{#if sort === option}<Icon name="check" size={12} />{/if}
+							</button>
+						{/each}
+					</div>
+				{/if}
+			</div>
+			<div class="control-wrap">
+				<a class="icon-button" href="/" onclick={onnavigate} aria-label="New chat"
+					><Icon name="plus" /></a
+				>
+				<span class="control-tip end" aria-hidden="true"
+					>New chat <span class="mono-label"><kbd>{keys('O', true)}</kbd></span></span
+				>
+			</div>
+		</header>
 		<div class="list">
 			{#if sessions.reason}
 				<p class="muted">Couldn't load your chats.</p>
 				<button class="plate" onclick={() => sessions.load()}>Try again</button>
-			{:else if !sessions.list.length}
-				<p class="muted">No chats yet</p>
 			{/if}
-			{#each sessions.grouped(query) as [name, list] (name)}
-				<h3>{name}</h3>
-				{#each list as session (session.id)}
-					<a
-						class="chat tile row-tile"
-						class:on={page.params.id === session.id}
-						href="/chat/{session.id}"
-						title={session.name}
-					>
-						<span>{session.name}</span>
-						{#if sessions.busy.has(session.id)}<span class="spin"></span>{/if}
-					</a>
-				{/each}
+			{#each visibleGroups as [groupName, rows] (groupName)}
+				<section class="group" aria-label={groupName}>
+					<h3 class="mono-label muted">{groupName}</h3>
+					<div class="group-items">
+						{#each rows as session (session.id)}
+							<a
+								class="chat nav-item"
+								class:on={page.params.id === session.id}
+								aria-current={page.params.id === session.id ? 'page' : undefined}
+								href="/chat/{session.id}"
+								onclick={onnavigate}
+							>
+								<span>{session.name}</span>
+								{#if sessions.busy.has(session.id)}<span class="spin"></span>{/if}
+							</a>
+						{/each}
+					</div>
+				</section>
 			{:else}
-				{#if query}<p class="muted">No chats match</p>{/if}
+				{#if !sessions.reason && filter !== 'all'}
+					<p class="muted">
+						{filter === 'generating' ? 'No generating chats' : 'No idle chats'}
+					</p>
+				{/if}
 			{/each}
 		</div>
-	{/if}
-
-	{#if !rail}<Devices />{/if}
-
-	<div class="foot"><Account compact={rail} /></div>
+	</div>
 </nav>
 
 <style>
 	nav {
-		width: var(--sidebar);
+		display: flex;
 		height: 100%;
+		min-height: 0;
+		padding-top: var(--titlebar, 0);
+		background: var(--void);
+	}
+	.rail {
+		flex: none;
+		width: var(--rail);
 		display: flex;
 		flex-direction: column;
-		/* below the app's own title bar */
-		padding-top: var(--titlebar, 0);
-		border-right: var(--hairline) solid var(--rule);
+		align-items: center;
+		gap: var(--space-8);
+		padding-bottom: var(--space-12);
 		background: var(--panel);
-	}
-
-	nav.rail {
-		width: var(--rail);
-	}
-
-	/* the mark sits on the line the rows' icons are on, open or closed, by its weight:
-	   it leans, and that is left of the middle of its outline. the tools end where
-	   the rows' shortcuts do */
-	.top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 12px 10px 8px 12px;
-	}
-
-	/* the name starts where the rows' labels do */
-	.brand {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		color: var(--bone);
-		text-decoration: none;
-	}
-
-	/* capitals at six tenths of the drawn mark, centred on it */
-	.name {
 		position: relative;
-		top: var(--brand-drop);
-		font-size: var(--fs-brand);
-		font-weight: 600;
-		line-height: 1;
-		letter-spacing: 0.01em;
+		z-index: 20;
 	}
-
-	/* the menu bar's tag, a box with one corner cut */
-	.stage {
-		margin-left: 4px;
-		/* centred on the letters, less the tracking after the last one */
-		padding: 2.5px calc(4.5px - 0.04em) 2.5px 4.5px;
-		clip-path: polygon(0 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%);
-		background-color: var(--steel);
-		font-size: var(--fs-badge);
-		font-weight: 500;
-		line-height: 1;
-		letter-spacing: 0.04em;
+	@media (max-height: 420px) {
+		.rail {
+			overflow-y: auto;
+			scrollbar-width: none;
+		}
+	}
+	.rail-item {
+		position: relative;
+		display: flex;
+		justify-content: center;
+	}
+	.brand-wrap {
+		width: 100%;
+		height: var(--header);
+		margin-bottom: -1px;
+	}
+	.brand {
+		flex: none;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		width: 100%;
+		height: 100%;
+	}
+	.brand:hover + .control-tip,
+	:global(:root:not([data-input='pointer'])) .brand:focus-visible + .control-tip {
+		visibility: visible;
+		opacity: 1;
+	}
+	.foot {
+		margin-top: auto;
+	}
+	.panel {
+		display: flex;
+		flex-direction: column;
+		flex: none;
+		width: var(--sidebar);
+		border-right: var(--hairline) solid var(--rule);
+		transition:
+			width var(--dur-push) var(--ease-push),
+			border-color var(--dur-push) var(--ease-push);
+	}
+	.collapsed .panel {
+		width: 0;
+		border-right-color: transparent;
+		overflow: clip;
+		pointer-events: none;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-8);
+		flex: none;
+		height: var(--header);
+		padding-inline: var(--space-12);
+		border-bottom: var(--hairline) solid var(--rule);
+		min-width: var(--sidebar);
+	}
+	h2 {
+		margin-right: auto;
+		font: 400 var(--fs-mono)/var(--lh-mono) var(--font-mono);
 		text-transform: uppercase;
 		color: var(--slate);
 	}
-
-	.tools {
-		display: flex;
-		align-items: center;
-		gap: 2px;
+	.control-wrap {
+		position: relative;
 	}
-
-	/* halfway between the title bar's buttons and the first row, by the mark's weight */
-	:global(.chrome) .top {
-		padding-block: 8.5px 1.5px;
+	.filtered:not([aria-expanded='true']) {
+		color: var(--signal);
 	}
-
-	.icon {
-		width: 26px;
-		height: 26px;
+	.dropdown {
+		position: absolute;
+		top: calc(100% + 6px);
+		left: 50%;
+		translate: -50% 0;
+		z-index: 30;
+		min-width: 132px;
+		padding: var(--space-4);
 		display: grid;
-		place-items: center;
+		gap: 0;
+	}
+	.dropdown .nav-item {
+		width: 100%;
+		justify-content: space-between;
+		gap: var(--space-8);
+		padding: 6px 10px;
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
+	}
+	.dropdown .nav-item :global(svg) {
 		color: var(--slate);
+		flex: none;
 	}
-
-	.icon[aria-pressed='true'] {
-		color: var(--bone);
-		background-color: var(--steel);
+	.dropdown .nav-item.on {
+		background: var(--lift);
 	}
-
-	.icon:hover {
-		color: var(--bone);
-		background-color: var(--steel);
+	.dropdown .nav-item.on::before {
+		inset-block: 6px;
 	}
-
-	.actions {
-		display: grid;
-		gap: 2px;
-		padding: 4px 8px 10px;
-	}
-
-	/* as tall with its label as without, a rail's tiles stay where the rows were */
-	.act {
-		min-height: 32px;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 7px 8px;
-		color: var(--ash);
-		text-decoration: none;
-	}
-
-	.act:hover,
-	.act.on {
-		background-color: var(--steel);
-		color: var(--bone);
-	}
-
-	.act > :global(svg) {
-		color: var(--slate);
-	}
-
-	.rail .act {
-		justify-content: center;
-	}
-
-	.rail .act :is(span:not(.ring), kbd) {
-		display: none;
-	}
-
-	kbd {
-		margin-left: auto;
-		font-family: var(--font-ui);
-		font-size: var(--fs-label);
-		color: var(--slate);
-	}
-
 	.ring {
 		width: 17px;
 		height: 17px;
@@ -317,52 +416,34 @@
 		box-sizing: content-box;
 	}
 
-	.search {
-		margin: 4px 8px 10px;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 6px 9px;
-		--line: var(--edge);
-		background-color: var(--steel);
-		color: var(--slate);
-	}
-
-	.search input {
-		flex: 1;
-		min-width: 0;
-		border: 0;
-		background: none;
-		outline: none;
-		color: var(--bone);
-	}
-
-	.close {
-		width: 18px;
-		height: 18px;
-		flex: none;
-		display: grid;
-		place-items: center;
-		margin-right: -3px;
-		color: var(--slate);
-	}
-
-	.close:hover {
-		background-color: var(--lift);
-		color: var(--bone);
-	}
-
 	.list {
 		flex: 1;
 		min-height: 0;
+		min-width: var(--sidebar);
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: 4px 8px;
+		padding: var(--space-16);
 		display: grid;
 		/* without the 0, a long title widens the sidebar instead of cutting off */
 		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
-		gap: 1px;
+		gap: var(--space-16);
+	}
+
+	.group {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-8);
+	}
+
+	.group h3 {
+		padding-inline: var(--space-12);
+	}
+
+	.group-items {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
 	}
 
 	.list p {
@@ -370,20 +451,16 @@
 		font-size: var(--fs-body);
 	}
 
-	h3 {
-		padding: 10px 8px 4px;
-		font-size: var(--fs-label);
-		font-weight: 400;
-		color: var(--slate);
+	.chat {
+		position: relative;
 	}
 
-	.chat {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 6px 8px;
-		color: var(--ash);
-		text-decoration: none;
+	.chat:hover:not(.on)::before {
+		content: '';
+		position: absolute;
+		inset: 30% auto 30% 0;
+		width: 2px;
+		background-color: var(--signal);
 	}
 
 	.chat span:first-child {
@@ -396,19 +473,13 @@
 		margin-left: auto;
 	}
 
-	.chat:hover,
-	.chat.on {
-		background-color: var(--steel);
-		color: var(--bone);
-	}
-
-	.foot {
-		margin-top: auto;
-		padding: 10px 12px;
-		border-top: var(--hairline) solid var(--rule);
-	}
-
-	.rail .foot {
-		padding: 10px 8px;
+	@media (max-width: 767px) {
+		nav {
+			--sidebar: min(320px, calc(100vw - var(--rail) - 32px));
+		}
+		header {
+			gap: 2px;
+			padding-inline: 8px;
+		}
 	}
 </style>

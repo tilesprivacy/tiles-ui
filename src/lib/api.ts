@@ -50,10 +50,12 @@ export async function* stream(
 	path: string,
 	{ method = 'GET', body, signal }: { method?: string; body?: unknown; signal?: AbortSignal } = {}
 ): AsyncGenerator<SseEvent> {
-	const res = await send(path, init(method, body, signal));
-	const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
-	let buffer = '';
+	let reader: ReadableStreamDefaultReader<string> | undefined;
 	try {
+		// stop can cancel the request before the first reply
+		const res = await send(path, init(method, body, signal));
+		reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+		let buffer = '';
 		for (;;) {
 			const { value, done } = await reader.read();
 			if (done) return;
@@ -75,6 +77,6 @@ export async function* stream(
 		if (signal?.aborted) return;
 		throw err instanceof ApiError ? err : unreachable();
 	} finally {
-		reader.cancel().catch(() => {});
+		reader?.cancel().catch(() => {});
 	}
 }

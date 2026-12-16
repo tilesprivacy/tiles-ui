@@ -1,36 +1,43 @@
-/* latin subsets copied from the menu bar app, nothing loads from a font host */
+/* latin fonts from Fontsource 5.3.2, licenses in static/fonts */
 
 @font-face {
-	font-family: 'Geist';
+	font-family: 'Inter';
 	font-weight: 400;
 	font-display: block;
-	src: url('../assets/fonts/geist-400.woff2') format('woff2');
+	src: url('../assets/fonts/inter-400.woff2') format('woff2');
 }
 
 @font-face {
-	font-family: 'Geist';
+	font-family: 'Inter';
 	font-weight: 500;
 	font-display: block;
-	src: url('../assets/fonts/geist-500.woff2') format('woff2');
+	src: url('../assets/fonts/inter-500.woff2') format('woff2');
 }
 
 @font-face {
-	font-family: 'Geist';
+	font-family: 'Inter';
 	font-weight: 600;
 	font-display: block;
-	src: url('../assets/fonts/geist-600.woff2') format('woff2');
+	src: url('../assets/fonts/inter-600.woff2') format('woff2');
 }
 
 @font-face {
-	font-family: 'Geist Mono';
+	font-family: 'Inter';
+	font-weight: 700;
+	font-display: block;
+	src: url('../assets/fonts/inter-700.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'IBM Plex Mono';
 	font-weight: 400;
 	font-display: block;
-	src: url('../assets/fonts/geist-mono-400.woff2') format('woff2');
+	src: url('../assets/fonts/ibm-plex-mono-400.woff2') format('woff2');
 }
 
 @font-face {
-	font-family: 'Geist Mono';
+	font-family: 'IBM Plex Mono';
 	font-weight: 500;
 	font-display: block;
-	src: url('../assets/fonts/geist-mono-500.woff2') format('woff2');
+	src: url('../assets/fonts/ibm-plex-mono-500.woff2') format('woff2');
 }

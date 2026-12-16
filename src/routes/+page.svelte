@@ -8,42 +8,45 @@
 			await chats.start(text);
 		} catch (err) {
 			toasts.show((err as Error).message);
+			return false;
 		}
 	}
 </script>
 
 <section>
-	<h1>Hello there</h1>
-	<p class="muted">Type a message to get started</p>
-	<div class="box">
-		<Composer
-			draft="new"
-			blocked={chats.live?.streaming ? 'Tiles is answering another chat' : ''}
-			onsend={start}
-		/>
-	</div>
+	<h1>Hello there!</h1>
+	<Composer
+		draft="new"
+		blocked={chats.live?.streaming ? 'Tiles is answering another chat' : ''}
+		onsend={start}
+	/>
 </section>
 
 <style>
-	/* one column up to 620px wide, sized by the space beside the sidebar */
 	section {
 		flex: 1;
+		min-height: 0;
 		display: grid;
-		grid-template-columns: minmax(0, 620px);
-		place-content: center;
-		gap: 6px;
-		padding: 0 24px;
-		text-align: center;
+		grid-template-columns: minmax(0, var(--thread));
+		place-content: safe center;
+		gap: var(--space-24);
+		padding: 0 var(--gutter) calc(var(--header) + 8px);
+		overflow-y: auto;
 	}
 
 	h1 {
-		font-size: 26px;
-		font-weight: 600;
-		letter-spacing: var(--tracking-display);
+		font: 400 clamp(36px, 8vw, 48px)/1.5 var(--font-ui);
+		letter-spacing: -0.06em;
+		color: var(--slate);
+		text-align: center;
 	}
 
-	.box {
-		margin-top: 16px;
-		text-align: left;
+	@media (max-height: 480px) {
+		section {
+			padding-block: var(--space-12);
+		}
+		h1 {
+			display: none;
+		}
 	}
 </style>

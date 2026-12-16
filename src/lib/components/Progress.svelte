@@ -12,31 +12,31 @@
 <div
 	class="bar"
 	role="progressbar"
+	aria-label="Download progress"
 	aria-valuenow={percent(done, total)}
 	aria-valuemin={0}
 	aria-valuemax={100}
 >
 	<span style:width="{percent(done, total)}%"></span>
 </div>
-<div class="meta muted">
-	<span>
-		{size(done)} of {size(total)}{#if speed}&nbsp;· {size(speed)}/s{/if}
-	</span>
+<div class="meta mono-label muted">
+	<span>{size(done)} / {size(total)}</span>
 	<span>
 		{#if download.state === 'verifying'}
 			Checking…
 		{:else if download.state === 'paused'}
 			Paused
 		{:else}
-			{timeLeft(done, total, speed)}
+			{#if speed}{size(speed)}/s ·
+			{/if}{timeLeft(done, total, speed)}
 		{/if}
 	</span>
 </div>
 
 <style>
 	.bar {
-		height: 4px;
-		background: var(--steel);
+		height: 3px;
+		background: var(--lift);
 		overflow: hidden;
 	}
 
@@ -50,9 +50,8 @@
 	.meta {
 		display: flex;
 		justify-content: space-between;
-		gap: 10px;
+		gap: var(--space-4) var(--space-12);
 		flex-wrap: wrap;
-		font-size: var(--fs-body);
 		font-variant-numeric: tabular-nums;
 	}
 </style>

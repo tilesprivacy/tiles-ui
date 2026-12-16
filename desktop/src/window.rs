@@ -133,7 +133,49 @@ fn build(app: &AppHandle, url: WebviewUrl) -> tauri::Result<WebviewWindow> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         .traffic_light_position(tauri::LogicalPosition::new(LIGHTS_AT.0, LIGHTS_AT.1));
-    window.build()
+    let window = window.build()?;
+    #[cfg(target_os = "linux")]
+    if std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").as_deref() == Ok("1") {
+        window.with_webview(|webview| install_scroll_clock(webview.inner()))?;
+    }
+    Ok(window)
+}
+
+// webkit's fallback timer can run at 60 hz even on a faster display
+#[cfg(target_os = "linux")]
+fn install_scroll_clock(view: webkit2gtk::WebView) {
+    use gtk::prelude::*;
+    use webkit2gtk::{UserContentManagerExt, WebViewExt};
+
+    let display = view.display();
+    if !(0..display.n_monitors()).any(|i| {
+        display
+            .monitor(i)
+            .is_some_and(|monitor| monitor.refresh_rate() > 60_000)
+    }) {
+        return;
+    }
+    let Some(manager) = view.user_content_manager() else {
+        return;
+    };
+    let view = view.downgrade();
+    manager.connect_script_message_received(Some("tilesScroll"), move |_, _| {
+        let Some(view) = view.upgrade() else {
+            return;
+        };
+        // one tick per request, so the clock stops when scrolling ends
+        view.add_tick_callback(|view, _| {
+            view.evaluate_javascript(
+                "window.dispatchEvent(new Event('tiles:scroll-frame'))",
+                None,
+                None,
+                None::<&gtk::gio::Cancellable>,
+                |_| {},
+            );
+            gtk::glib::ControlFlow::Break
+        });
+    });
+    manager.register_script_message_handler("tilesScroll");
 }
 
 /// tells the UI where the daemon is, see desktop.ts

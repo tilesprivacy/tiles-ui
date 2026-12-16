@@ -23,12 +23,15 @@ class Conversation {
 		const prompt = text.trim();
 		if (!prompt || this.streaming) return false;
 		this.streaming = true;
+		sessions.ensure(this.id, prompt);
+		sessions.busy.add(this.id);
 		// Pi is in another chat, or lost this one when Tiles restarted
 		if (!(await this.#inPi()) && !(await this.#resume())) {
 			this.streaming = false;
+			sessions.busy.delete(this.id);
+			sessions.load();
 			return false;
 		}
-		sessions.busy.add(this.id);
 		this.turns.push({ role: 'user', text: prompt });
 		const reply: Turn = {
 			role: 'assistant',
@@ -80,7 +83,7 @@ class Conversation {
 		this.streaming = false;
 		sessions.busy.delete(this.id);
 		this.#controller = null;
-		if (!listed) sessions.load();
+		sessions.load();
 		return true;
 	}
 

@@ -8,10 +8,16 @@
 	import type { EngineChoice, EngineName } from '#lib/types.ts';
 
 	const status = $derived(engine.status);
-	// the card asking whether to delete
+	// the engine waiting for confirmation
 	let confirming = $state<EngineName | null>(null);
 	const install = $derived(status?.download);
 	const busy = $derived(!!install && installing(install));
+
+	const choices = $derived(
+		(status?.engines ?? []).toSorted(
+			(a, b) => Number(b.engine === engine.running) - Number(a.engine === engine.running)
+		)
+	);
 
 	engine.load();
 
@@ -26,7 +32,7 @@
 	const onDisk = (choice: EngineChoice) =>
 		choice.download === 0 || status?.installed?.engine === choice.engine;
 
-	// the card's install, when it's the one downloading or the one that failed
+	// show progress on the matching engine
 	const installOf = (name: EngineName) =>
 		install && 'engine' in install && install.engine === name && install.state !== 'done'
 			? install
@@ -34,7 +40,9 @@
 
 	function use(choice: EngineChoice) {
 		act(async () => {
-			await engine.select(choice.engine);
+			// a different engine may have been picked while paused
+			if (status?.engine !== choice.engine || install?.state === 'failed')
+				await engine.select(choice.engine);
 			if (!onDisk(choice)) await engine.download();
 		});
 	}
@@ -42,12 +50,17 @@
 	async function remove(choice: EngineChoice) {
 		confirming = null;
 		await act(async () => {
+			if (install?.state === 'downloading') await engine.pause();
 			const freed = await engine.delete();
-			toasts.show(`Deleted ${choice.label}, ${size(freed)} freed`);
+			toasts.show(
+				status?.installed?.engine === choice.engine
+					? `Deleted ${choice.label}, ${size(freed)} freed`
+					: `Discarded ${choice.label} download, ${size(freed)} freed`
+			);
 		});
 	}
 
-	// off keeps what runs now, as a pick of its own
+	// switching off auto keeps the current engine
 	const automatic = (on: boolean) =>
 		act(() => engine.select(on ? 'auto' : (engine.running ?? status!.engine)));
 </script>
@@ -57,7 +70,7 @@
 	<button class="plate" onclick={() => engine.load()}>Try again</button>
 {:else if status}
 	<section>
-		<h4>Hardware</h4>
+		<h4 class="mono-label muted">Hardware</h4>
 		{#each status.gpus.filter((g) => g.name) as gpu, i (i)}
 			<GpuCard {gpu} driver={status.nvidia_driver} />
 		{:else}
@@ -72,18 +85,21 @@
 		</p>
 	{/if}
 
-	<section>
-		<div class="head">
+	<section class="acceleration">
+		<div class="head mono-label muted">
 			<h4>Hardware acceleration</h4>
-			<span class="muted small">Runtime: llama.cpp · {status.llama_cpp}</span>
+			<span>Runtime: llama.cpp · {status.llama_cpp}</span>
 		</div>
 		{#if !engine.apple}
 			<label class="auto">
 				<span
-					>Pick the engine automatically<small class="muted"
-						>Tiles picks {engine.label(status.auto)} for this computer</small
-					></span
-				>
+					>Pick the engine automatically
+					<small class="muted"
+						>{status.pick === 'auto'
+							? 'Tiles picks ' + engine.label(status.auto) + ' for this computer.'
+							: 'You choose which engine Tiles uses.'}</small
+					>
+				</span>
 				<input
 					type="checkbox"
 					role="switch"
@@ -94,85 +110,92 @@
 			</label>
 		{/if}
 
-		<div class="grid">
-			{#each status.engines as choice (choice.engine)}
-				{@const live = engine.running === choice.engine}
-				{@const own = installOf(choice.engine)}
-				<article
-					class="card tile"
-					class:live
-					class:off={choice.unavailable}
-					aria-label={choice.label}
-				>
-					<header>
-						<b>{choice.label}</b>
-						{#if live}
-							<span class="chip"><span class="live-dot"></span>Active</span>
-						{:else if choice.unavailable}
-							<span class="chip">Can't run here</span>
-						{:else if choice.engine === status.auto}
-							<span class="chip best">Best for this computer</span>
-						{/if}
-					</header>
+		{#each choices as choice (choice.engine)}
+			{@const live = engine.running === choice.engine}
+			{@const own = installOf(choice.engine)}
+			{@const installed = status.installed?.engine === choice.engine && choice.download > 0}
+			<article class:live aria-label={choice.label}>
+				<div class="description">
+					<h5>{choice.label}</h5>
 					<p class="muted">{choice.unavailable ?? about[choice.engine]}</p>
-
-					{#if own?.state === 'downloading' || own?.state === 'paused'}
-						<Progress download={own} />
-						{#if own.state === 'downloading'}
-							<button class="plate ghost" onclick={() => act(() => engine.pause())}>Pause</button>
-						{:else}
-							<button class="plate" onclick={() => act(() => engine.download())}>Continue</button>
-						{/if}
-					{:else if own?.state === 'unpacking' || own?.state === 'checking'}
-						<span class="wait muted small">
-							<span class="spin"></span>
-							{own.state === 'unpacking' ? 'Unpacking…' : 'Checking it runs here…'}
-						</span>
-					{:else if own?.state === 'failed'}
-						<p class="error">{own.reason}</p>
-						<button class="plate" disabled={busy} onclick={() => act(() => engine.download())}
-							>Try again</button
+				</div>
+				{#if confirming === choice.engine}
+					<p class="ask">
+						{installed
+							? `Delete ${choice.label} and any partial engine downloads? Models will use the CPU.`
+							: status.installed
+								? `Discard ${choice.label} download? This also removes ${engine.label(status.installed.engine)} from disk.`
+								: `Discard the ${choice.label} download?`}
+					</p>
+					<div class="actions">
+						<button class="plate ghost" onclick={() => (confirming = null)}>Cancel</button>
+						<button class="plate danger" onclick={() => remove(choice)}
+							>{installed ? 'Delete' : 'Discard'}</button
 						>
-					{:else if confirming === choice.engine}
-						<p class="ask">
-							Delete {choice.label}? Models run on the CPU until an engine is downloaded again.
-						</p>
-						<footer>
-							<button class="plate ghost" onclick={() => (confirming = null)}>Cancel</button>
-							<button class="plate danger" onclick={() => remove(choice)}>Delete</button>
-						</footer>
-					{:else if !choice.unavailable}
-						<footer>
-							<span class="muted small">
-								{choice.download === 0
-									? 'Included with Tiles'
-									: onDisk(choice)
-										? 'On this computer'
-										: size(choice.download)}
-							</span>
-							<span class="actions">
-								{#if choice.download > 0 && onDisk(choice)}
-									<button
-										class="icon tile row-tile"
-										aria-label="Delete {choice.label}"
-										title="Delete"
-										disabled={busy}
-										onclick={() => (confirming = choice.engine)}
-										><Icon name="trash" size={14} /></button
-									>
-								{/if}
-								{#if !live}
-									<button class="plate" disabled={busy} onclick={() => use(choice)}>
-										{onDisk(choice) ? 'Use' : 'Download'}
-									</button>
-								{/if}
-							</span>
-						</footer>
-					{/if}
-				</article>
-			{/each}
-		</div>
-		{#if busy}<p class="muted small">Pause the download to switch engines.</p>{/if}
+					</div>
+				{:else if own?.state === 'downloading' || own?.state === 'paused'}
+					<div class="actions">
+						{#if own.state === 'downloading'}
+							<button
+								class="icon-button"
+								title="Pause download"
+								aria-label="Pause {choice.label} download"
+								onclick={() => act(() => engine.pause())}><Icon name="pause" /></button
+							>
+						{:else}
+							<button
+								class="icon-button"
+								title="Resume download"
+								aria-label="Resume {choice.label} download"
+								onclick={() => use(choice)}><Icon name="play" /></button
+							>
+						{/if}
+						<span class="divider"></span>
+						<button
+							class="icon-button delete"
+							aria-label="Discard {choice.label} download"
+							title="Discard"
+							onclick={() => (confirming = choice.engine)}><Icon name="trash" /></button
+						>
+					</div>
+					<div class="progress"><Progress download={own} /></div>
+				{:else if own?.state === 'unpacking' || own?.state === 'checking'}
+					<span class="wait muted" role="status">
+						<span class="spin"></span>
+						{own.state === 'unpacking' ? 'Unpacking…' : 'Checking it runs here…'}
+					</span>
+				{:else if own?.state === 'failed'}
+					<p class="error">{own.reason}</p>
+					<button class="plate" disabled={busy} onclick={() => use(choice)}>Try again</button>
+				{:else if !choice.unavailable}
+					<div class="actions">
+						{#if !live}
+							{#if choice.download}
+								<span class="mono-label muted">{size(choice.download)}</span>
+							{/if}
+							<button class="plate" disabled={busy} onclick={() => use(choice)}>
+								{#if installed || !choice.download}Use{:else}<Icon name="download" />Download{/if}
+							</button>
+						{/if}
+						{#if installed && !live}
+							<button
+								class="icon-button delete"
+								aria-label="Delete {choice.label}"
+								title="Delete"
+								disabled={busy}
+								onclick={() => (confirming = choice.engine)}><Icon name="trash" /></button
+							>
+						{/if}
+						{#if live}
+							<span class="chip mono-label muted"><span class="live-dot"></span>In use</span>
+						{/if}
+					</div>
+				{/if}
+			</article>
+		{/each}
+		{#if install?.state === 'downloading'}<p class="muted">
+				Pause the download to switch engines.
+			</p>{/if}
 	</section>
 {:else}
 	<span class="spin"></span>
@@ -181,149 +204,132 @@
 <style>
 	section {
 		display: grid;
-		gap: 10px;
-		padding-bottom: 22px;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-8);
+		margin-block: var(--space-12) var(--space-4);
+		overflow-wrap: anywhere;
 	}
-
-	h4 {
-		font-size: var(--fs-body);
-		font-weight: 500;
-		color: var(--slate);
+	.acceleration {
+		margin-top: var(--space-16);
+		gap: var(--space-16);
 	}
-
-	.head {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-	}
-
-	.small {
-		font-size: var(--fs-body);
-	}
-
-	.override {
-		--r: var(--radius-m);
-		margin-bottom: 20px;
-		padding: 10px 12px;
-		font-size: var(--fs-body);
-		color: var(--ash);
-	}
-
-	.override .mono {
-		display: block;
-		margin-top: 4px;
-		color: var(--slate);
-	}
-
-	.auto {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 16px;
-		padding: 4px 0 8px;
-		cursor: pointer;
-	}
-
-	.auto small {
-		display: block;
-		font-size: var(--fs-body);
-	}
-
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-		gap: 10px;
-	}
-
-	.card {
-		--r: var(--radius-m);
-		display: grid;
-		align-content: start;
-		gap: 8px;
-		padding: 12px 14px;
-		background-color: var(--panel);
-	}
-
-	.card.live {
-		--line: var(--edge);
-		background-color: var(--steel);
-	}
-
-	.card.off {
-		color: var(--slate);
-	}
-
-	/* as tall as a chip, so cards with and without one line up */
-	header {
-		height: 24px;
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 8px;
-	}
-
-	header b {
-		font-weight: 600;
-	}
-
-	.card p {
-		min-height: 2.6em;
-		font-size: var(--fs-body);
-	}
-
-	.best {
-		--line: color-mix(in srgb, var(--signal) 40%, transparent);
-		color: var(--signal);
-	}
-
-	/* as tall as its button, for the cards that have none */
-	footer {
-		min-height: 30px;
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 8px;
-		margin-top: 2px;
-	}
-
-	.card .plate {
-		justify-self: start;
-		padding: 5px 12px;
-		font-size: var(--fs-body);
-	}
-
+	.head,
+	.auto,
+	article,
+	.actions,
 	.wait {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		justify-content: space-between;
+		gap: var(--space-8) var(--space-16);
 	}
-
+	.head,
+	article,
 	.actions {
-		display: flex;
-		align-items: center;
-		gap: 6px;
+		flex-wrap: wrap;
 	}
-
-	.icon {
-		width: 28px;
-		height: 28px;
-		display: grid;
-		place-items: center;
+	.head h4 {
+		font: inherit;
+	}
+	.auto {
+		padding-block: var(--space-16);
+		border-bottom: var(--hairline) solid var(--rule);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	small,
+	p,
+	.wait,
+	.override {
+		font-size: var(--fs-body);
+		font-weight: 400;
+		line-height: var(--lh-small);
+	}
+	small {
+		display: block;
+	}
+	.override {
+		padding: var(--space-12);
+		overflow-wrap: anywhere;
+	}
+	.override .mono {
+		display: block;
+	}
+	article {
+		padding: var(--space-16);
+	}
+	.live {
+		background-color: var(--steel);
+		clip-path: var(--cut-right);
+	}
+	.description {
+		flex: 1 1 184px;
+		min-width: 0;
+	}
+	h5 {
+		font-size: var(--fs-read);
+		font-weight: 600;
+	}
+	.actions {
+		justify-content: flex-end;
+		margin-left: auto;
+	}
+	.divider {
+		height: 12px;
+		width: 1px;
+		background: var(--slate);
+	}
+	.chip {
+		border: 0;
+		gap: var(--space-8);
+		padding: var(--space-4) var(--space-8);
+		background-color: var(--void);
+	}
+	.live-dot {
+		width: 8px;
+		height: 8px;
+	}
+	.plate {
+		border: 0;
+	}
+	.plate :global(svg) {
 		color: var(--slate);
 	}
-
-	.icon:hover:not(:disabled) {
-		color: var(--alert);
-		background-color: var(--lift);
+	.plate:active:not(:disabled) :global(svg) {
+		color: currentColor;
 	}
-
-	.card p.ask {
-		min-height: 0;
-		color: var(--ash);
-	}
-
-	.danger {
-		--line: color-mix(in srgb, var(--alert) 45%, transparent);
+	.danger,
+	.delete:hover:not(:disabled) {
 		color: var(--alert);
+	}
+	.progress {
+		flex: 1 0 100%;
+		display: grid;
+		gap: var(--space-8);
+		min-width: 0;
+	}
+	.ask,
+	.error {
+		flex-basis: 100%;
+	}
+	.wait {
+		gap: var(--space-8);
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.live:not(:hover, :focus-within) .delete {
+			opacity: 0;
+		}
+	}
+	@media (max-width: 520px) {
+		article {
+			padding: var(--space-12);
+			gap: var(--space-8);
+		}
+		.actions {
+			gap: var(--space-8);
+		}
+		.description {
+			flex-basis: 128px;
+		}
 	}
 </style>

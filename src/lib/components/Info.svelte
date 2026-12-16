@@ -4,45 +4,53 @@
 	let { text }: { text: string } = $props();
 </script>
 
-<!-- the tip is as wide as the nearest positioned parent -->
 <button type="button" class="info" aria-label={text}>
-	<Icon name="info" size={13} />
-	<span class="tip tile" aria-hidden="true">{text}</span>
+	<Icon name="info" />
+	<span class="tip" aria-hidden="true">{text}</span>
 </button>
 
 <style>
 	.info {
-		flex: none;
 		display: grid;
 		place-items: center;
-		color: var(--slate);
-		cursor: default;
+		padding: var(--space-4);
+		margin: -4px;
 	}
-
 	.info:hover,
-	.info:focus-visible {
+	.info:focus {
 		color: var(--bone);
 	}
-
 	.tip {
 		position: absolute;
-		inset: calc(100% + 6px) 0 auto;
+		inset: calc(var(--lh-label) + var(--space-8)) 0 0;
+		display: grid;
+		align-items: center;
 		z-index: 1;
-		padding: 7px 10px;
-		background-color: var(--steel);
-		box-shadow: var(--shadow-float);
-		font-size: var(--fs-label);
-		font-weight: 400;
-		line-height: 1.4;
-		color: var(--ash);
+		padding: var(--space-12);
+		border: var(--hairline) solid var(--rule);
+		background: linear-gradient(
+			-45deg,
+			transparent calc(var(--chamfer) * 0.707 - 1px),
+			var(--rule) calc(var(--chamfer) * 0.707 - 1px),
+			var(--rule) calc(var(--chamfer) * 0.707),
+			var(--steel) calc(var(--chamfer) * 0.707)
+		);
+		color: var(--bone);
+		clip-path: var(--cut-right);
+		font: 400 var(--fs-body)/var(--lh-small) var(--font-ui);
+		letter-spacing: normal;
+		text-transform: none;
 		text-align: left;
+		height: calc(100% - var(--lh-label) - var(--space-8));
+		min-height: fit-content;
 		opacity: 0;
+		visibility: hidden;
 		pointer-events: none;
 		transition: opacity var(--dur-state);
 	}
-
 	.info:hover .tip,
-	.info:focus-visible .tip {
+	.info:focus .tip {
 		opacity: 1;
+		visibility: visible;
 	}
 </style>

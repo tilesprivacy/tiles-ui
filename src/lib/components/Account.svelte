@@ -1,29 +1,56 @@
+<script module lang="ts">
+	// the popup and settings share one browser sign-in
+	let signIn = $state<AbortController | null>(null);
+	let error = $state('');
+</script>
+
 <script lang="ts">
+	import { tick, type Snippet } from 'svelte';
+	import Icon from './Icon.svelte';
 	import Info from './Info.svelte';
 	import { toasts } from '#lib/state/toasts.svelte.ts';
 	import { tiles } from '#lib/state/tiles.svelte.ts';
 	// shared with the menu bar panel
 	import { accountInfo } from '#panel/lib/accounts.ts';
 
-	let { compact = false }: { compact?: boolean } = $props();
-
+	let {
+		inline = false,
+		children,
+		onaccount
+	}: {
+		inline?: boolean;
+		children?: Snippet;
+		onaccount?: () => void;
+	} = $props();
 	let handle = $state('');
-	let error = $state('');
-	let signIn: AbortController | null = $state(null);
-
+	let editing = $state(false);
+	let field = $state<HTMLInputElement>();
 	const account = $derived(tiles.account);
 	const initial = $derived(account?.nickname.charAt(0).toUpperCase() ?? '?');
-	const short = (did: string) => (did.length > 24 ? `${did.slice(0, 14)}…${did.slice(-6)}` : did);
+
+	async function copy(id: string) {
+		try {
+			await navigator.clipboard.writeText(id);
+			toasts.show('Account ID copied');
+		} catch {
+			toasts.show('Select the account ID to copy it manually.');
+		}
+	}
 
 	async function connect() {
+		if (signIn || !handle.trim()) return;
 		const tab = window.open('', '_blank');
 		signIn = new AbortController();
 		error = '';
 		try {
 			await tiles.signIn(handle, tab, signIn.signal);
-			if (tiles.atproto) toasts.show(`Signed in as ${tiles.atproto.handle}`);
+			if (tiles.atproto) {
+				editing = false;
+				handle = '';
+				toasts.show(`Signed in as ${tiles.atproto.handle}`);
+			}
 		} catch (err) {
-			error = (err as Error).message;
+			if (!signIn.signal.aborted) error = (err as Error).message;
 		}
 		if (!tiles.atproto) tab?.close();
 		signIn = null;
@@ -38,232 +65,264 @@
 	}
 </script>
 
-{#if account}
-	<button
-		class="badge tile row-tile"
-		class:compact
-		popovertarget="account"
-		aria-label="Your accounts"
-	>
-		<span class="cell" class:live={tiles.atproto}>{initial}</span>
-		{#if !compact}
-			<span class="who">
-				<span>{account.nickname}</span>
-				<span class="muted">{tiles.atproto ? `@${tiles.atproto.handle}` : 'Local account'}</span>
-			</span>
-		{/if}
-	</button>
-
-	<div id="account" class="tile" popover>
-		<section>
-			<h2>
-				Tiles Account
-				<Info text={accountInfo.tiles} />
-			</h2>
-			<div class="row">
-				<span class="cell">{initial}</span>
-				<span class="who">
-					<b>{account.nickname}</b>
-					<span class="mono muted">{short(account.id)}</span>
-				</span>
+{#snippet identity(name: string, id: string, label: string)}
+	<div class="card identity">
+		<span class="cell">{name.replace(/^@/, '').charAt(0).toUpperCase()}</span>
+		<div class="details">
+			<b>{name}</b>
+			<div class="identifier">
+				<input
+					readonly
+					aria-label="{label} account ID"
+					title={id}
+					value={id}
+					onfocus={(e) => e.currentTarget.select()}
+				/>
+				<button class="copy" aria-label="Copy {label} account ID" onclick={() => copy(id)}
+					><Icon name="copy" /></button
+				>
 			</div>
-		</section>
+		</div>
+	</div>
+{/snippet}
 
+{#snippet accounts()}
+	{#if account}
 		<section>
-			<h2>
-				Atmosphere Account
-				<Info text={accountInfo.atmosphere} />
-			</h2>
+			<h2 class="mono-label muted">Tiles Account <Info text={accountInfo.tiles} /></h2>
+			{@render identity(account.nickname, account.id, 'Tiles')}
+		</section>
+		<section>
+			<h2 class="mono-label muted">Atmosphere Account <Info text={accountInfo.atmosphere} /></h2>
 			{#if tiles.atproto}
-				<div class="row">
-					<span class="cell">{tiles.atproto.handle.charAt(0).toUpperCase()}</span>
-					<span class="who">
-						<span class="mono handle">@{tiles.atproto.handle}</span>
-						<span class="mono muted">{short(tiles.atproto.did)}</span>
-					</span>
-				</div>
-				<button class="plate ghost out" onclick={signOut}>Sign out</button>
+				{@render identity('@' + tiles.atproto.handle, tiles.atproto.did, 'Atmosphere')}
 			{:else if signIn}
-				<div class="row">
+				<div class="card pending" role="status">
 					<span class="spin"></span>
-					{#if tiles.authorizing}
-						<span>Waiting for your browser…</span>
-					{:else}
-						<span>Getting the sign-in page ready…</span>
-					{/if}
-					<button class="link" onclick={() => signIn?.abort()}>Cancel</button>
+					{tiles.authorizing ? 'Waiting for your browser…' : 'Getting the sign-in page ready…'}
+					<button class="plate" onclick={() => signIn?.abort()}>Cancel</button>
 				</div>
-			{:else}
+			{:else if editing}
 				<form
-					class="connect"
-					onsubmit={(e) => {
-						e.preventDefault();
-						if (handle.trim()) connect();
+					class="card"
+					onsubmit={(event) => {
+						event.preventDefault();
+						connect();
 					}}
 				>
+					<label for={inline ? 'settings-handle' : 'popup-handle'}>Atmosphere handle</label>
 					<input
 						class="field mono"
+						id={inline ? 'settings-handle' : 'popup-handle'}
+						bind:this={field}
 						bind:value={handle}
 						placeholder="alice.bsky.social"
 						spellcheck="false"
+						autocapitalize="off"
 					/>
-					<button class="plate primary" disabled={!handle.trim()}>Connect</button>
+					<div class="buttons">
+						<button
+							class="plate ghost"
+							type="button"
+							onclick={() => {
+								editing = false;
+								error = '';
+							}}>Cancel</button
+						>
+						<button class="plate primary" disabled={!handle.trim()}>Connect</button>
+					</div>
 				</form>
-				{#if error}<p class="error">{error}</p>{/if}
+			{:else}
+				<div class="card">
+					<b>Not connected</b>
+					<div class="connect">
+						<p class="muted">Connect your Atmosphere account to publish and share chats.</p>
+						<button
+							class="plate"
+							onclick={async () => {
+								editing = true;
+								await tick();
+								field?.focus();
+							}}
+						>
+							<Icon name="connect" />Connect Atmosphere
+						</button>
+					</div>
+				</div>
 			{/if}
+			{#if error && !tiles.atproto}<p class="error" role="alert">{error}</p>{/if}
 		</section>
+		<footer>
+			{@render children?.()}
+			{#if tiles.atproto}<button
+					class="plate primary"
+					aria-label="Sign out of Atmosphere"
+					onclick={signOut}>Sign Out</button
+				>{/if}
+		</footer>
+	{/if}
+{/snippet}
+
+{#if inline}
+	<div class="inline">{@render accounts()}</div>
+{:else if account}
+	<div class="account-trigger">
+		<button class="cell badge" onclick={onaccount} aria-label="Account settings">{initial}</button>
+		<span class="control-tip right" aria-hidden="true">Account</span>
 	</div>
 {/if}
 
 <style>
-	.badge {
-		width: 100%;
+	.account-trigger {
+		position: relative;
 		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 4px;
-		text-align: left;
-	}
-
-	.badge:hover {
-		background-color: var(--steel);
-	}
-
-	/* on a rail the avatar is the whole tile, and lifts on hover itself */
-	.compact {
 		justify-content: center;
-		padding: 0;
 	}
-
-	.compact:hover .cell::before {
-		background-color: var(--lift);
-	}
-
-	.cell.live::after {
-		content: '';
-		position: absolute;
-		/* top right, the bottom right is cut off */
-		top: 0;
-		right: 0;
-		width: 6px;
-		height: 6px;
-		background: var(--signal);
-	}
-
-	.who {
-		display: grid;
-		min-width: 0;
-		line-height: 1.3;
-	}
-
-	.who .muted {
-		font-size: var(--fs-body);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	/* as wide as the row that opens it, inside an open sidebar */
-	[popover] {
-		inset: auto auto 64px 12px;
-		width: min(calc(var(--sidebar) - 24px), calc(100vw - 24px));
-		height: auto;
-		margin: 0;
-		padding: 14px;
-		display: none;
-		gap: 14px;
-		--r: var(--radius-m);
-		background-color: var(--panel);
-		color: var(--bone);
-	}
-
-	[popover]:popover-open {
-		display: grid;
-	}
-
-	section {
-		display: grid;
-		gap: 10px;
-	}
-
-	section + section {
-		padding-top: 14px;
-		border-top: var(--hairline) solid var(--rule);
-	}
-
-	h2 {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: var(--fs-body);
-		font-weight: 500;
-		color: var(--slate);
-	}
-
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-
-	.out {
-		justify-self: start;
-		padding: 5px 10px;
-	}
-
-	.connect {
-		display: grid;
-		gap: 8px;
-	}
-
-	.connect .plate {
-		justify-self: start;
-	}
-
-	/* menu bar's framed cell with a cut corner */
 	.cell {
-		position: relative;
-		isolation: isolate;
-		width: 30px;
-		height: 30px;
-		flex: none;
 		display: grid;
 		place-items: center;
-		background: var(--edge);
-		clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
-		font-weight: 500;
-	}
-
-	.cell::before {
-		content: '';
-		position: absolute;
-		inset: var(--hairline);
-		z-index: -1;
+		flex: none;
+		width: 40px;
+		height: 36px;
 		background: var(--steel);
-		/* same cut as the frame, for a full line on the cut edge */
-		clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
+		clip-path: var(--cut-right);
 	}
-
-	.handle {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	.badge {
+		transition:
+			background-color var(--dur-state),
+			color var(--dur-state);
 	}
-
-	p {
-		font-size: var(--fs-body);
+	.badge:hover {
+		background: var(--lift);
 	}
-
-	.field {
-		padding: 8px 10px;
+	.badge:active {
+		background: var(--lift);
+		color: var(--signal);
 	}
-
-	.link {
-		margin-left: auto;
+	.badge:focus-visible {
+		outline-offset: -2px;
+	}
+	@media (any-hover: hover) {
+		.badge:hover + .control-tip {
+			visibility: visible;
+			opacity: 1;
+			transition-delay: 250ms;
+		}
+	}
+	:global(:root:not([data-input='pointer'])) .badge:focus-visible + .control-tip {
+		visibility: visible;
+		opacity: 1;
+	}
+	.inline,
+	section,
+	form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-16);
+	}
+	.inline {
+		gap: var(--space-24);
+	}
+	section {
+		position: relative;
+		gap: var(--space-8);
+	}
+	h2,
+	.identity,
+	.identifier,
+	footer,
+	.pending,
+	.connect,
+	.buttons {
+		display: flex;
+		align-items: center;
+		gap: var(--space-8);
+	}
+	.copy {
+		display: grid;
+		place-items: center;
 		color: var(--slate);
-		text-decoration: underline;
-		text-underline-offset: 3px;
+		flex: none;
+		padding: var(--space-4);
+		margin: -4px;
+	}
+	.copy:hover {
+		color: var(--bone);
+	}
+	.card {
+		padding: var(--space-12);
+		background: var(--panel);
+	}
+	.identity {
+		gap: var(--space-12);
+	}
+	.details {
+		min-width: 0;
+		flex: 1;
+	}
+	b,
+	label {
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+	.identifier {
+		margin-top: 2px;
+	}
+	.identifier input {
+		font: 500 var(--fs-mono)/var(--lh-mono) var(--font-mono);
+		color: var(--slate);
+		letter-spacing: var(--tracking-chip);
+		border: 0;
+		background: transparent;
+		min-width: 0;
+		flex: 1;
+		text-overflow: ellipsis;
+	}
+	.connect,
+	footer {
+		justify-content: space-between;
+	}
+	.connect p {
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
+		flex: 1 1 156px;
+	}
+	.plate {
+		border: 0;
+	}
+	.connect,
+	footer,
+	.pending,
+	.buttons {
+		flex-wrap: wrap;
+	}
+	.buttons {
+		justify-content: flex-end;
+	}
+	.pending .plate {
+		margin-left: auto;
+	}
+	form {
+		gap: var(--space-8);
+	}
+	.field {
+		min-width: 0;
+		background: var(--steel);
+	}
+	footer {
+		padding-top: var(--space-12);
+		box-shadow: inset 0 1px var(--rule);
+	}
+	.inline footer {
+		padding-block: var(--space-24);
+	}
+	@media (max-width: 480px) {
+		.connect {
+			margin-top: var(--space-8);
+		}
+		.connect .plate {
+			width: 100%;
+			justify-content: center;
+		}
 	}
 </style>

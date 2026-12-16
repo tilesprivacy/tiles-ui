@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import type { Model } from '#lib/types.ts';
@@ -8,13 +9,17 @@
 	import { toasts } from '#lib/state/toasts.svelte.ts';
 
 	const free = $derived(models.list.find(isListed)?.free_disk);
-	// the row asking whether to delete
+
+	// the model waiting for confirmation
 	let confirming = $state<string | null>(null);
 
 	async function remove(model: Model) {
 		confirming = null;
 		const unload = model === models.inUse;
 		try {
+			if (isListed(model) && running(model.download)) {
+				await models.pause(model.model!);
+			}
 			const { freed, current } = await models.remove(model.model!, unload);
 			if (!unload) {
 				toasts.show(`Deleted ${model.label}, ${size(freed)} freed`);
@@ -56,23 +61,11 @@
 		}
 	}
 
-	const TIP_WIDTH = 260;
-
-	// pointer inside a row, for the hover window
-	let at = $state<{ id: string; x: number; y: number; width: number } | null>(null);
-
-	function follow(e: PointerEvent, id: string) {
-		const row = e.currentTarget as HTMLElement;
-		const box = row.getBoundingClientRect();
-		// the page is zoomed, the row's own units aren't
-		const scale = box.width / row.offsetWidth || 1;
-		at = {
-			id,
-			x: (e.clientX - box.left) / scale,
-			y: (e.clientY - box.top) / scale,
-			width: row.offsetWidth
-		};
-	}
+	// keep the running model at the top
+	const active = $derived(tiles.server === 'on' ? models.inUse : undefined);
+	const list = $derived(
+		active ? [active, ...models.list.filter((m) => m !== active)] : models.list
+	);
 </script>
 
 <svelte:head><title>Models · Tiles</title></svelte:head>
@@ -81,108 +74,120 @@
 	<header>
 		<h1>Models</h1>
 		<p class="muted">
-			Tiles runs these on your computer.{#if free != null}&nbsp;{size(free)} free.{/if}
+			Tiles runs these on your computer.
+			{#if free != null}<span class="mono-label">{size(free)} free</span>{/if}
 		</p>
 	</header>
-
 	{#if models.reason}
 		<p class="error">{models.reason}</p>
 		<button class="plate" onclick={() => models.load()}>Try again</button>
 	{:else}
-		<ul class="tile">
-			{#each models.list as model (model.id)}
+		<ul>
+			{#each list as model (model.id)}
 				{@const info = describe(model)}
 				{@const picked = model === models.inUse}
+				{@const download = isListed(model) ? model.download : null}
+				{@const paused = download?.state === 'paused'}
+				{@const live = model === active && info.ready}
 				<li
-					class:off={info.blocked}
-					onpointermove={info.hint ? (e) => follow(e, model.id) : undefined}
-					onpointerleave={() => (at = null)}
+					id="model-{model.id}"
+					class:matched={page.url.hash === '#model-' + encodeURIComponent(model.id)}
+					class:live
 				>
 					<div class="info">
-						<b
-							>{model.label}{#if model.default}<span class="tag">Default</span>{/if}</b
-						>
-						{#if isListed(model) && (running(model.download) || model.download.state === 'paused')}
-							<Progress download={model.download} />
-						{:else if info.ready}
-							<span class="tags">
-								{#if info.size}<span class="muted">{info.size}</span>{/if}
-								{#if picked && tiles.server === 'on'}
-									<span class="chip"><span class="live-dot"></span>In use</span>
-								{/if}
-							</span>
-						{:else}
-							<span class="muted">{[info.size, info.note].filter(Boolean).join(' · ')}</span>
+						<h2>
+							{model.label}{#if model.default}<span class="mono-label">Default</span>{/if}
+						</h2>
+						{#if info.size}
+							<span class="mono-label muted"
+								>{info.size}{#if info.ready && !live}
+									· Downloaded{/if}</span
+							>
+						{/if}
+						{#if info.blocked || download?.state === 'failed'}
+							<span class="note muted">{info.hint || info.note}</span>
 						{/if}
 					</div>
 					{#if confirming && confirming === model.model}
-						<span class="ask"
-							>{!info.ready
-								? 'Discard the download?'
-								: picked
-									? 'Chats use it. Unload and delete it?'
-									: 'Delete it from this computer?'}</span
-						>
-						<button class="plate ghost" onclick={() => (confirming = null)}>Cancel</button>
-						<button class="plate danger" onclick={() => remove(model)}>
-							{info.ready ? 'Delete' : 'Discard'}
-						</button>
-					{:else if info.ready}
-						<button
-							class="icon tile row-tile"
-							aria-label="Delete {model.label}"
-							title="Delete"
-							onclick={() => (confirming = model.model)}><Icon name="trash" size={15} /></button
-						>
-						{#if picked && tiles.server === 'starting'}
-							<button class="plate act" disabled><span class="spin"></span>Starting…</button>
-						{:else if picked && tiles.server === 'on'}
-							<button class="plate ghost act" disabled={ejecting} onclick={() => act(eject())}>
-								{#if ejecting}<span class="spin"></span>Ejecting…{:else}Eject model{/if}
-							</button>
-						{:else}
-							<button class="plate act" onclick={() => act(run(model))}>Run model</button>
-						{/if}
-					{:else if isListed(model) && !info.blocked}
-						{#if running(model.download)}
-							<button class="plate ghost act" onclick={() => act(models.pause(model.model))}
-								>Pause</button
+						<div class="confirm">
+							<span
+								>{!info.ready
+									? 'Discard the download?'
+									: picked
+										? 'Chats use it. Unload and delete it?'
+										: 'Delete it from this computer?'}</span
 							>
-						{:else}
-							{#if model.download.state === 'paused'}
-								<button
-									class="icon tile row-tile"
-									aria-label="Discard the {model.label} download"
-									title="Discard"
-									onclick={() => (confirming = model.model)}><Icon name="trash" size={15} /></button
-								>
+							<button class="plate ghost" onclick={() => (confirming = null)}>Cancel</button>
+							<button class="plate danger" onclick={() => remove(model)}
+								>{info.ready ? 'Delete' : 'Discard'}</button
+							>
+						</div>
+					{:else}
+						<div class="actions">
+							{#if live}
+								<span class="chip mono-label"><span class="live-dot"></span>In use</span>
 							{/if}
-							<button
-								class="plate act"
-								disabled={!!models.active}
-								onclick={() => act(models.download(model.model))}
-							>
-								{model.download.state === 'paused' ? 'Continue' : 'Download'}
-							</button>
-						{/if}
-					{:else if info.hint}
-						<button class="plate act" disabled>
-							{isListed(model) && model.download.state === 'paused' ? 'Continue' : 'Download'}
-						</button>
+							<div class="buttons">
+								{#if picked && info.ready && tiles.server === 'starting'}
+									<button class="plate" disabled><span class="spin"></span>Starting…</button>
+								{:else if live}
+									<button
+										class="plate ghost mono-label muted"
+										disabled={ejecting}
+										onclick={() => act(eject())}
+									>
+										{#if ejecting}<span class="spin"></span>Ejecting…{:else}Eject{/if}
+									</button>
+									<span class="divider"></span>
+								{:else if info.ready}
+									<button class="plate" onclick={() => act(run(model))}>Use model</button>
+								{:else if isListed(model) && running(model.download)}
+									{#if model.download.state === 'downloading'}
+										<button
+											class="icon-button"
+											title="Pause download"
+											aria-label="Pause {model.label} download"
+											onclick={() => act(models.pause(model.model))}><Icon name="pause" /></button
+										>
+										<span class="divider"></span>
+									{/if}
+								{:else if paused && isListed(model)}
+									<button
+										class="icon-button"
+										title="Resume download"
+										aria-label="Resume {model.label} download"
+										disabled={info.blocked || !!models.active}
+										onclick={() => act(models.download(model.model))}><Icon name="play" /></button
+									>
+									<span class="divider"></span>
+								{:else}
+									<button
+										class="plate download"
+										disabled={info.blocked || !!models.active}
+										onclick={() => isListed(model) && act(models.download(model.model))}
+									>
+										<Icon name="download" />{download?.state === 'failed' ? 'Retry' : 'Download'}
+									</button>
+								{/if}
+								{#if info.ready || paused || (isListed(model) && model.download.state === 'downloading')}
+									<button
+										class="icon-button delete"
+										aria-label={!info.ready
+											? 'Discard the ' + model.label + ' download'
+											: 'Delete ' + model.label}
+										title={!info.ready ? 'Discard' : 'Delete'}
+										onclick={() => (confirming = model.model)}><Icon name="trash" /></button
+									>
+								{/if}
+							</div>
+						</div>
 					{/if}
-					{#if info.hint && at?.id === model.id}
-						<!-- left of the pointer where the right has no room -->
-						{@const flip = at.x + TIP_WIDTH + 30 > at.width}
-						<span
-							class="tip tile"
-							role="tooltip"
-							style:left={flip ? undefined : `${at.x + 14}px`}
-							style:right={flip ? `${at.width - at.x + 14}px` : undefined}
-							style:top="{at.y + 18}px"
-							style:max-width="{TIP_WIDTH}px">{info.hint}</span
-						>
+					{#if download && (running(download) || paused)}
+						<div class="progress"><Progress {download} /></div>
 					{/if}
 				</li>
+			{:else}
+				<li class="muted">No models available.</li>
 			{/each}
 		</ul>
 	{/if}
@@ -190,130 +195,146 @@
 
 <style>
 	section {
-		width: 100%;
-		max-width: 680px;
-		margin: 0 auto;
-		padding: 48px 24px;
 		display: grid;
+		grid-template-columns: minmax(0, var(--thread));
+		justify-content: center;
 		align-content: start;
-		gap: 20px;
+		gap: var(--space-24);
+		padding: var(--space-32) var(--gutter);
 		overflow-y: auto;
 		overscroll-behavior: contain;
 	}
-
-	header {
-		display: grid;
-		gap: 4px;
-		margin-bottom: 12px;
+	section > button {
+		justify-self: start;
 	}
-
-	h1 {
-		font-size: 22px;
-		font-weight: 600;
-		letter-spacing: var(--tracking-display);
-	}
-
-	ul {
-		--r: var(--radius-m);
-		list-style: none;
-		background-color: var(--panel);
-	}
-
-	li {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 13px 16px;
-	}
-
-	li + li {
-		border-top: var(--hairline) solid var(--rule);
-	}
-
-	/* the row greys, its hover window doesn't */
-	li.off > :not(.tip) {
-		opacity: 0.45;
-	}
-
-	/* small window that follows the pointer */
-	.tip {
-		position: absolute;
-		z-index: 2;
-		width: max-content;
-		padding: 7px 10px;
-		background-color: var(--steel);
-		box-shadow: var(--shadow-float);
-		font-size: var(--fs-label);
-		line-height: 1.4;
-		color: var(--ash);
-		pointer-events: none;
-	}
-
-	/* the row gets the pointer over its greyed button too */
-	.off .act:disabled {
-		pointer-events: none;
-	}
-
+	header,
 	.info {
-		flex: 1;
-		min-width: 0;
 		display: grid;
-		gap: 6px;
+		gap: var(--space-4);
+		overflow-wrap: anywhere;
+	}
+	h1,
+	h2 {
+		font-size: var(--fs-read);
+		font-weight: 600;
+	}
+	header p,
+	h2 {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: var(--space-4) var(--space-8);
+	}
+	header p,
+	.note {
 		font-size: var(--fs-body);
+		line-height: var(--lh-small);
 	}
-
-	b {
-		font-size: 14px;
-		font-weight: 500;
-	}
-
-	.tag {
-		margin-left: 6px;
-		font-size: var(--fs-label);
+	h2 span {
 		color: var(--signal);
 	}
-
-	.tags {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-
-	/* one width, so the buttons line up down the list */
-	.act {
-		min-width: 92px;
-	}
-
-	.icon + .act {
-		margin-left: -6px;
-	}
-
-	.ask {
-		font-size: var(--fs-body);
-		color: var(--ash);
-	}
-
-	.icon {
+	ul {
 		display: grid;
-		place-items: center;
-		width: 28px;
-		height: 28px;
+		gap: var(--space-12);
+		list-style: none;
+	}
+	li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: var(--space-8) var(--space-16);
+		padding: var(--space-16);
+		scroll-margin-block: var(--space-16);
+	}
+	.live,
+	.matched {
+		background: var(--steel);
+		clip-path: var(--cut-right);
+		position: relative;
+	}
+	.live::before,
+	.matched::before {
+		content: '';
+		position: absolute;
+		inset: var(--space-16) auto var(--space-16) 0;
+		width: 2px;
+		background: var(--signal);
+	}
+	.matched {
+		background-color: var(--lift);
+	}
+	.actions {
+		display: grid;
+		justify-items: end;
+		gap: var(--space-8);
+	}
+	.chip {
+		gap: var(--space-8);
+		padding: var(--space-4) var(--space-8);
+		border: 0;
+		color: var(--bone);
+		background: var(--void);
+	}
+	.buttons,
+	.confirm {
+		display: flex;
+		gap: var(--space-8);
+		align-items: center;
+	}
+	.confirm {
+		grid-column: 1 / -1;
+		flex-wrap: wrap;
+	}
+	.confirm span {
+		flex: 1 0 min(100%, 180px);
+	}
+	.divider {
+		height: 12px;
+		width: 1px;
+		background: var(--slate);
+	}
+	.plate {
+		border: 0;
+	}
+	.download {
+		min-width: 118px;
+		background-color: transparent;
+	}
+	.download :global(svg) {
 		color: var(--slate);
 	}
-
-	.icon:hover {
-		color: var(--alert);
-		background-color: var(--steel);
+	.download:active:not(:disabled) :global(svg) {
+		color: currentColor;
 	}
-
-	.danger {
-		--line: color-mix(in srgb, var(--alert) 45%, transparent);
+	.danger,
+	.delete:hover:not(:disabled) {
 		color: var(--alert);
 	}
-
-	.plate {
-		padding: 6px 12px;
-		font-size: var(--fs-body);
+	.progress {
+		grid-column: 1 / -1;
+		display: grid;
+		gap: var(--space-8);
+	}
+	@media (max-width: 520px) {
+		section {
+			padding-block: var(--space-16);
+		}
+		li {
+			padding: var(--space-12);
+			gap: var(--space-8);
+		}
+		.actions {
+			max-width: 42vw;
+		}
+		.buttons {
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			gap: var(--space-4);
+		}
+		.plate {
+			min-width: 0;
+			padding-inline: var(--space-8);
+			gap: var(--space-8);
+		}
 	}
 </style>

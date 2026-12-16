@@ -24,10 +24,11 @@ body {
 body {
 	font-family: var(--font-ui);
 	font-size: var(--fs-title);
+	line-height: var(--lh-read);
 	color: var(--bone);
 	-webkit-font-smoothing: antialiased;
 	text-rendering: optimizeLegibility;
-	/* no fake bold, geist has the real weights */
+	/* use only the bundled font weights */
 	font-synthesis: none;
 }
 

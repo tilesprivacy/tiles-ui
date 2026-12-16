@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Check Box Ticked" clip-path="url(#clip0_0_7)">
+<path id="Outer" d="M1 1V15H15V1H1Z" stroke-width="1.5" stroke="#B2B3BD"/>
+<path id="Checkmark" d="M4 7.81818L6.85714 11L12 4" stroke-width="1.5" stroke-linecap="square" stroke="#F3FF35"/>
+</g>
+<defs>
+<clipPath id="clip0_0_7">
+<rect width="16" height="16" fill="white"/>
+</clipPath>
+</defs>
+</svg>

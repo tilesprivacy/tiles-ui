@@ -16,12 +16,12 @@
 			gpu?.vendor === 'nvidia' && driver ? `Driver ${driver}` : ''
 		]
 			.filter(Boolean)
-			.join(', ')
+			.join(' · ')
 	);
 </script>
 
-<div class="gpu tile">
-	<Icon name="chip" size={18} />
+<div class="gpu">
+	<Icon name="chip" />
 	{#if gpu?.vendor === 'apple' && gpu.name}
 		<span class="name">{gpu.name}</span>
 		<span class="muted">{gpu.vram ? `${vram(gpu.vram)} unified memory` : 'Unified memory'}</span>
@@ -30,7 +30,7 @@
 		<span class="muted">Runs models with Metal, which comes with Tiles</span>
 	{:else if gpu?.name}
 		<span class="name">{gpu.name}</span>
-		{#if gpu.vram}<span class="chip">{vram(gpu.vram)}</span>{/if}
+		{#if gpu.vram}<span class="memory mono-label muted">{vram(gpu.vram)} VRAM</span>{/if}
 		{#if details}<span class="muted">{details}</span>{/if}
 	{:else}
 		<span class="name">No GPU found</span>
@@ -40,12 +40,13 @@
 
 <style>
 	.gpu {
-		--r: var(--radius-m);
+		clip-path: var(--cut-right);
+		overflow-wrap: anywhere;
 		display: grid;
-		grid-template-columns: auto 1fr auto;
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 2px 12px;
-		padding: 12px 14px;
+		column-gap: var(--space-12);
+		padding: var(--space-16);
 		background-color: var(--steel);
 		text-align: left;
 	}
@@ -59,8 +60,21 @@
 		font-weight: 600;
 	}
 
-	.muted {
-		grid-column: 2 / -1;
+	.memory {
+		grid-column: 3;
+		grid-row: 1 / 3;
+	}
+
+	.muted:not(.memory) {
+		grid-column: 2;
 		font-size: var(--fs-body);
+		line-height: var(--lh-small);
+	}
+
+	@media (max-width: 480px) {
+		.memory {
+			grid-column: 2;
+			grid-row: 3;
+		}
 	}
 </style>

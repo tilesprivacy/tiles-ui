@@ -74,3 +74,16 @@ test('in the desktop app, calls go to the daemon the app names', async () => {
 		expect.anything()
 	);
 });
+
+test('stopping a stream before the first response ends it without an error', async () => {
+	const controller = new AbortController();
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async () => {
+			controller.abort();
+			throw controller.signal.reason;
+		})
+	);
+	const response = stream('agent/prompt', { method: 'POST', signal: controller.signal });
+	await expect(response.next()).resolves.toMatchObject({ done: true });
+});

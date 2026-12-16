@@ -59,11 +59,11 @@
 
 {#if turn.role === 'user'}
 	<div class="ask">
-		<div class="user tile">
+		<div class="user">
 			{#if settings.userMarkdown}<Markdown text={turn.text} />{:else}<p>{turn.text}</p>{/if}
 		</div>
-		<button class="copy tile row-tile" onclick={copy} aria-label="Copy your message"
-			><Icon name="copy" size={13} /></button
+		<button class="copy icon-button" onclick={copy} aria-label="Copy your message"
+			><Icon name="copy" /></button
 		>
 	</div>
 {:else}
@@ -79,8 +79,8 @@
 							class:live={key === reasoning}
 							use:unfold={key === reasoning && settings.openReasoning}
 						>
-							<summary>
-								<Icon name="brain" size={13} />
+							<summary class="mono-label">
+								<Icon name="brain" />
 								{#if key === reasoning}
 									<span class="shimmer">Reasoning…</span>
 									{#if time}<Elapsed since={time.start} />{/if}
@@ -89,7 +89,7 @@
 								{:else}
 									Reasoning
 								{/if}
-								<span class="fold"><Icon name="chevron" size={12} /></span>
+								<span class="fold"><Icon name="scrollDown" size={12} /></span>
 							</summary>
 							<p use:follow={block.thinking}>{block.thinking}</p>
 						</details>
@@ -113,7 +113,7 @@
 				{/each}
 			{/each}
 			{#if waiting}
-				<p class="status" role="status">
+				<p class="status mono-label" role="status">
 					<span class="shimmer">
 						{tiles.model?.state === 'loaded'
 							? 'Thinking…'
@@ -136,8 +136,8 @@
 		{/if}
 
 		{#if !live && turn.text}
-			<button class="copy tile row-tile" onclick={copy} aria-label="Copy the reply"
-				><Icon name="copy" size={13} /></button
+			<button class="copy icon-button" onclick={copy} aria-label="Copy the reply"
+				><Icon name="copy" /></button
 			>
 		{/if}
 	</article>
@@ -147,20 +147,17 @@
 	.ask {
 		display: grid;
 		justify-items: end;
-		gap: 4px;
+		position: relative;
 		min-width: 0;
 	}
 
-	/* a gap before each prompt keeps a prompt and its reply together */
-	.ask:not(:first-child) {
-		margin-top: 16px;
-	}
-
 	.user {
-		--r: var(--radius-m);
-		border-bottom-right-radius: var(--radius-s);
-		max-width: 80%;
-		padding: 9px 13px;
+		max-width: min(100%, var(--thread) * 528 / 720);
+		min-width: 0;
+		padding: var(--space-16) var(--space-24);
+		clip-path: var(--cut-left);
+		text-align: left;
+		overflow-wrap: anywhere;
 		background-color: var(--steel);
 		font-size: var(--fs-read);
 		line-height: var(--lh-read);
@@ -173,6 +170,7 @@
 
 	.reply {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 		min-width: 0;
 		font-size: var(--fs-read);
@@ -198,7 +196,8 @@
 	}
 
 	.reasoning {
-		padding: 2px 0 2px 12px;
+		margin-block: var(--space-8);
+		padding: 6px var(--space-12) 6px var(--space-24);
 		border-left: 2px solid var(--rule);
 		color: var(--slate);
 		transition: border-color var(--dur-state);
@@ -218,6 +217,7 @@
 	}
 
 	.fold {
+		margin-left: var(--space-16);
 		display: grid;
 		transition: rotate var(--dur-state) var(--ease-push);
 	}
@@ -229,8 +229,8 @@
 	.status {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		font-size: var(--fs-body);
+		gap: var(--space-8);
+		color: var(--slate);
 	}
 
 	.reasoning summary :global(.elapsed) {
@@ -239,10 +239,10 @@
 
 	.reasoning p {
 		max-height: 320px;
-		margin-top: 8px;
+		margin-top: var(--space-16);
 		overflow-y: auto;
-		font-size: var(--fs-title);
-		line-height: 1.6;
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
 		white-space: pre-wrap;
 	}
 
@@ -315,7 +315,6 @@
 
 	.copy {
 		justify-self: start;
-		padding: 4px;
 		color: var(--slate);
 		opacity: 0;
 		transition: opacity var(--dur-state);
@@ -323,12 +322,19 @@
 
 	/* under a prompt it sits in the gap before the reply */
 	.ask .copy {
-		justify-self: end;
-		margin-bottom: -14px;
+		position: absolute;
+		right: 0;
+		top: 100%;
+		height: var(--space-32);
+	}
+
+	.reply .copy {
+		opacity: 0.75;
 	}
 
 	.ask:hover .copy,
 	.reply:hover .copy,
+	.copy:hover,
 	.copy:focus-visible {
 		opacity: 1;
 	}
@@ -336,6 +342,13 @@
 	@media (hover: none) {
 		.copy {
 			opacity: 1;
+		}
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.reasoning[open] p,
+		.status {
+			animation: surface-in var(--dur-state) ease-out;
 		}
 	}
 

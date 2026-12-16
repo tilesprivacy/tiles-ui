@@ -24,7 +24,9 @@
 	} = $props();
 
 	let box: HTMLTextAreaElement;
-	let text = $state(read());
+	let width = $state(0);
+	let loadedKey: string | null = null;
+	let text = $state('');
 
 	const model = $derived(models.inUse);
 	const missing = $derived(model && !describe(model).ready);
@@ -50,15 +52,20 @@
 		note = '';
 	});
 
-	function read() {
+	function read(draftKey: string) {
 		try {
-			return localStorage.getItem(`tiles.draft.${key}`) ?? '';
+			return localStorage.getItem(`tiles.draft.${draftKey}`) ?? '';
 		} catch {
 			return '';
 		}
 	}
 
 	$effect(() => {
+		if (key !== loadedKey) {
+			loadedKey = key;
+			text = read(key);
+			return;
+		}
 		try {
 			if (text) localStorage.setItem(`tiles.draft.${key}`, text);
 			else localStorage.removeItem(`tiles.draft.${key}`);
@@ -68,6 +75,7 @@
 	});
 
 	$effect(() => {
+		void width;
 		void text;
 		box.style.height = 'auto';
 		box.style.height = `${box.scrollHeight}px`;
@@ -114,9 +122,10 @@
 	<!-- svelte-ignore a11y_autofocus -->
 	<textarea
 		bind:this={box}
+		bind:clientWidth={width}
 		bind:value={text}
 		onkeydown={keydown}
-		placeholder="Type a message…"
+		placeholder="Ask anything"
 		rows="1"
 		aria-label="Message"
 		autofocus></textarea>
@@ -145,7 +154,7 @@
 		{/if}
 		{#if streaming}
 			<button type="button" class="send stop tile" aria-label="Stop" onclick={onstop}>
-				<Icon name="stop" size={15} />
+				<Icon name="stop" size={16} />
 			</button>
 		{:else}
 			<div class="send-spot">
@@ -154,11 +163,11 @@
 					class="send tile"
 					class:refused
 					aria-label="Send"
-					aria-disabled={!ready}
+					aria-disabled={!ready || !text.trim()}
 					title={why || undefined}
 					disabled={!text.trim()}
 				>
-					<Icon name="up" size={15} />
+					<Icon name="up" size={16} />
 				</button>
 			</div>
 		{/if}
@@ -167,20 +176,23 @@
 
 <style>
 	.composer {
-		--r: var(--radius-l);
+		min-width: 0;
+		grid-template-columns: minmax(0, 1fr);
 		background-color: var(--steel);
-		box-shadow: var(--shadow-float);
+		box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
 		display: grid;
-		gap: 10px;
-		padding: 12px 12px 10px 14px;
+		gap: var(--space-4);
+		padding: var(--space-12);
 	}
 
-	.composer:focus-within {
+	:global(:root[data-input='keyboard']) .composer:has(textarea:focus-visible) {
 		--line: var(--edge);
 	}
 
 	textarea {
-		max-height: 200px;
+		min-width: 0;
+		min-height: 24px;
+		max-height: min(200px, 30dvh);
 		/* it wraps, and WebKit under the root zoom still thinks it's wider than it is */
 		overflow-x: hidden;
 		border: 0;
@@ -188,10 +200,11 @@
 		outline: none;
 		resize: none;
 		font-size: var(--fs-read);
-		line-height: 1.5;
+		line-height: var(--lh-read);
 	}
 
 	textarea::placeholder {
+		opacity: 0.6;
 		color: var(--slate);
 	}
 
@@ -212,26 +225,27 @@
 	}
 
 	.send {
-		--line: var(--bone);
-		width: 30px;
-		height: 30px;
+		width: 36px;
+		height: 38px;
+		margin-inline: 1px;
+		border: 0;
+		clip-path: var(--cut-right);
 		flex: none;
 		display: grid;
 		place-items: center;
-		background-color: var(--bone);
-		color: var(--void);
+		background-color: var(--lift);
+		color: var(--signal);
 	}
 
-	.send:disabled,
-	.send[aria-disabled='true'] {
-		--line: var(--rule);
-		background-color: var(--lift);
+	.send:disabled {
+		background-color: transparent;
 		color: var(--slate);
 		cursor: default;
 	}
 
 	.send-spot {
 		position: relative;
+		flex: none;
 	}
 
 	.refusal {
@@ -239,6 +253,8 @@
 		right: 0;
 		bottom: calc(100% + 8px);
 		margin: 0;
+		width: max-content;
+		max-width: min(250px, 70vw);
 		background-color: var(--panel);
 		opacity: 0;
 		pointer-events: none;
@@ -251,13 +267,15 @@
 
 	/* sent while no model can take it */
 	.send.refused {
-		--line: var(--alert);
 		color: var(--alert);
 	}
 
-	/* a reply is running */
-	.send.stop {
-		--line: var(--signal);
-		background-color: var(--signal);
+	.send:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--lift) 90%, var(--bone));
+	}
+
+	:global(:root:not([data-input='pointer'])) .send:focus-visible {
+		outline: 1px solid var(--signal);
+		outline-offset: -2px;
 	}
 </style>

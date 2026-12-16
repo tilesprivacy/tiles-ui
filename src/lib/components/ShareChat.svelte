@@ -1,80 +1,135 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
-	import { api } from '#lib/api.ts';
+	import { api, ApiError } from '#lib/api.ts';
+	import { sessions } from '#lib/state/sessions.svelte.ts';
 	import { tiles } from '#lib/state/tiles.svelte.ts';
 	import { toasts } from '#lib/state/toasts.svelte.ts';
 
-	let { id }: { id: string } = $props();
-
+	let { id, onaccount }: { id?: string; onaccount?: () => void } = $props();
+	const kinds = ['Private', 'Public'] as const;
+	type Kind = (typeof kinds)[number];
 	let open = $state(false);
-	let sharing = $state(false);
+	let wrap = $state<HTMLDivElement>();
+	let fallback = $state('');
+	let field = $state<HTMLInputElement>();
+	let pending = $state<Kind | null>(null);
+	let error = $state('');
+	const busy = $derived(!!id && sessions.busy.has(id));
 
-	const close = (e: KeyboardEvent) => e.key === 'Escape' && (open = false);
+	$effect(() => {
+		if (!open) return;
+		const outside = (e: MouseEvent) => {
+			if (!wrap?.contains(e.target as Node)) open = false;
+		};
+		const esc = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				open = false;
+			}
+		};
+		document.addEventListener('mousedown', outside);
+		window.addEventListener('keydown', esc);
+		return () => {
+			document.removeEventListener('mousedown', outside);
+			window.removeEventListener('keydown', esc);
+		};
+	});
 
-	async function share(isPrivate: boolean) {
-		open = false;
-		sharing = true;
+	async function copy(kind: Kind) {
+		if (!id || !tiles.atproto || busy || pending) return;
+		error = '';
+		fallback = '';
+		pending = kind;
 		try {
-			const { url } = await api<{ url: string }>(
-				`atproto/share-session/${encodeURIComponent(id)}`,
-				'POST',
-				{ is_private: isPrivate }
-			);
+			const link = api<{ url: string }>(`atproto/share-session/${encodeURIComponent(id)}`, 'POST', {
+				is_private: kind === 'Private'
+			}).then((result) => result.url);
+
+			// webkit needs the clipboard request during the click
 			try {
-				await navigator.clipboard.writeText(url);
-				toasts.show(isPrivate ? 'Private link copied' : 'Public link copied');
+				if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+					const text = link.then((url) => new Blob([url], { type: 'text/plain' }));
+					await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
+				} else {
+					await navigator.clipboard.writeText(await link);
+				}
+				toasts.show(kind + ' link copied');
 			} catch {
-				toasts.show(`Shared at ${url}`);
+				fallback = await link;
+				error = 'Couldn’t copy the link. Copy the selected text instead.';
+				await tick();
+				field?.select();
 			}
 		} catch (err) {
-			toasts.show((err as Error).message);
+			if (err instanceof ApiError && err.status === 403) await tiles.loadAtproto();
+			error = (err as Error).message;
 		} finally {
-			sharing = false;
+			pending = null;
 		}
 	}
 </script>
 
-<div
-	class="share"
-	onfocusout={(e) => {
-		if (!e.currentTarget.contains(e.relatedTarget as Node)) open = false;
-	}}
->
+<div class="share" bind:this={wrap}>
 	<button
 		type="button"
-		class="chip"
-		aria-haspopup="menu"
+		class="icon-button"
+		aria-label="Share chat"
 		aria-expanded={open}
-		disabled={!tiles.atproto || sharing}
-		title={tiles.atproto ? undefined : 'Sign in to an Atmosphere account in Settings to share'}
+		aria-controls="share-options"
 		onclick={() => (open = !open)}
-		onkeydown={close}
 	>
-		{#if sharing}<span class="spin"></span>Sharing…{:else}<Icon name="share" size={15} />Share{/if}
+		<Icon name="share" />
 	</button>
-
+	{#if !open}<span class="control-tip end" aria-hidden="true">Share link</span>{/if}
 	{#if open}
-		<div class="menu tile" role="menu">
-			<button
-				type="button"
-				class="tile row-tile"
-				role="menuitem"
-				onclick={() => share(true)}
-				onkeydown={close}
-			>
-				<span>Private link</span>
-				<span class="muted">This chat is encrypted. Anyone with the link can read it.</span>
-			</button>
-			<button
-				type="button"
-				class="tile row-tile"
-				role="menuitem"
-				onclick={() => share(false)}
-				onkeydown={close}
-			>
-				<span>Public link</span>
-				<span class="muted">Publish this chat to your Atmosphere account for anyone to read.</span>
-			</button>
+		<div id="share-options" class="panel chat-popover" role="group" aria-label="Share links">
+			{#if !id}
+				<p>Send a message to share this chat.</p>
+			{:else if !tiles.atproto}
+				<p>Connect your Atmosphere account to share this chat.</p>
+				<button
+					type="button"
+					class="plate primary"
+					onclick={() => {
+						open = false;
+						onaccount?.();
+					}}>Connect account</button
+				>
+			{:else if busy}
+				<p>Wait for the reply to finish before sharing this chat.</p>
+			{:else}
+				{#each kinds as kind (kind)}
+					<section>
+						<div>
+							<h2>{kind} link</h2>
+							<p class="muted">
+								{kind === 'Private'
+									? 'Encrypted. Anyone with the link can read it.'
+									: 'Anyone can read it on your Atmosphere profile.'}
+							</p>
+						</div>
+						<button class="plate create" onclick={() => copy(kind)} disabled={!!pending}>
+							{#if pending === kind}<span class="spin"></span>Creating…
+							{:else}<Icon name="copy" />{kind === 'Private' ? 'Copy link' : 'Publish & copy'}{/if}
+						</button>
+					</section>
+				{/each}
+				<p class="muted note">
+					Each copy creates a new link to the chat as it is now. Later messages won’t appear in
+					links you’ve already shared.
+				</p>
+				{#if fallback}
+					<input
+						bind:this={field}
+						value={fallback}
+						readonly
+						aria-label="Shared link"
+						onfocus={(e) => e.currentTarget.select()}
+					/>
+				{/if}
+			{/if}
+			{#if error}<p role="alert" class="error">{error}</p>{/if}
 		</div>
 	{/if}
 </div>
@@ -83,63 +138,60 @@
 	.share {
 		position: relative;
 	}
-
-	.chip {
-		gap: 7px;
-		padding: 6px 12px;
-		font-size: var(--fs-title);
-		cursor: pointer;
-		background-color: var(--void);
-	}
-
-	.chip:disabled {
-		cursor: default;
-		color: var(--slate);
-	}
-
-	.chip :global(svg) {
-		color: var(--slate);
-	}
-
-	.chip:hover:not(:disabled),
-	.chip[aria-expanded='true'] {
-		--line: var(--edge);
-	}
-
-	.menu {
-		--r: var(--radius-m);
+	.panel {
 		position: absolute;
+		top: calc(100% + 10px);
 		right: 0;
-		top: calc(100% + 8px);
-		z-index: 10;
-		/* each line of copy on one line */
-		width: max-content;
+		z-index: 20;
+		width: min(480px, calc(100vw - 24px));
+		max-height: calc(100dvh - 140px);
+		overflow-y: auto;
+		padding: var(--space-16);
+		overflow-wrap: anywhere;
 		display: grid;
-		gap: 1px;
-		padding: 6px;
-		background-color: var(--panel);
-		font-size: var(--fs-body);
+		gap: var(--space-16);
+		grid-template-columns: minmax(0, 1fr);
 	}
-
-	.menu button {
-		display: grid;
-		gap: 2px;
-		padding: 8px 10px;
-		text-align: left;
+	h2 {
+		font-size: var(--fs-read);
+		font-weight: 600;
 	}
-
-	.menu button:is(:hover, :focus-visible) {
-		background-color: var(--steel);
-	}
-
 	.muted {
-		font-size: var(--fs-label);
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
+		margin-top: var(--space-4);
 	}
-
-	/* a narrow window has no room for that, the copy wraps */
-	@media (max-width: 767px) {
-		.menu {
-			width: 260px;
+	section {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 152px;
+		align-items: center;
+		gap: var(--space-12);
+	}
+	.create {
+		background: var(--panel);
+	}
+	.note {
+		margin: 0;
+		border-top: var(--hairline) solid var(--rule);
+		padding-top: var(--space-12);
+	}
+	input {
+		width: 100%;
+		padding: var(--space-8);
+		font: 500 var(--fs-label)/var(--lh-label) var(--font-mono);
+		background: var(--panel);
+		border: 0;
+	}
+	.primary {
+		justify-self: start;
+	}
+	@media (max-width: 520px) {
+		section {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--space-8);
+		}
+		.create {
+			justify-self: start;
 		}
 	}
 </style>

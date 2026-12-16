@@ -1,8 +1,12 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import Titlebar from './Titlebar.svelte';
 	import EngineSettings from './EngineSettings.svelte';
 	import Icon from './Icon.svelte';
 	import InferenceSettings from './InferenceSettings.svelte';
+	import Account from './Account.svelte';
 	import Logo from './Logo.svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { desktop } from '#lib/desktop.ts';
 	import { inference } from '#lib/state/inference.svelte.ts';
 	import { defaultSettings, settings, type Settings } from '#lib/state/settings.svelte.ts';
@@ -11,19 +15,53 @@
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 
 	let dialog: HTMLDialogElement;
-	const tabs = ['General', 'Display', 'Engine', 'Inference', 'About'] as const;
+	const tabs = ['General', 'Display', 'Engine', 'Inference', 'Account', 'About'] as const;
 	let tab = $state<(typeof tabs)[number]>('General');
 	let version = $state('');
+	const narrow = new MediaQuery('(max-width: 767px)');
+	let collapsed = $state(false);
+	let menu = $state(false);
+	const showNav = $derived(narrow.current ? menu : !collapsed);
+
+	export function openAccount() {
+		open = true;
+		return select('Account', true);
+	}
+
+	async function toggleNav() {
+		if (!narrow.current) {
+			collapsed = !collapsed;
+			return;
+		}
+		menu = !menu;
+		await tick();
+		if (menu) dialog.querySelector<HTMLButtonElement>('nav .on')?.focus();
+	}
+
+	async function select(name: typeof tab, focusHeading = narrow.current) {
+		tab = name;
+		menu = false;
+		if (focusHeading) {
+			await tick();
+			dialog.querySelector<HTMLElement>('h3')?.focus();
+		}
+	}
 
 	$effect(() => {
-		if (open && !dialog.open) dialog.showModal();
-		if (!open && dialog.open) dialog.close();
+		if (open && !dialog.open) dialog.show();
+		if (!open && dialog.open) {
+			menu = false;
+			dialog.close();
+			if (document.activeElement === document.body) {
+				document.getElementById('open-settings')?.focus();
+			}
+		}
 	});
 
-	// Tiles' own version. only the app reaches the daemon route that tells it
+	// the desktop app can also show the daemon version
 	$effect(() => {
 		const daemon = desktop()?.daemon;
-		if (tab !== 'About' || version || !daemon) return;
+		if (!open || (tab !== 'About' && tab !== 'Account') || version || !daemon) return;
 		fetch(`${daemon}/`)
 			.then((res) => (res.ok ? res.text() : ''))
 			.then((text) => (version = /^\d+\.\d+\.\d+\S*$/.test(text.trim()) ? text.trim() : ''))
@@ -33,7 +71,6 @@
 	const resetInference = () => inference.resetAll().catch((err: Error) => toasts.show(err.message));
 
 	const links = [
-		['About Tiles', 'tiles.run/about', 'https://tiles.run/about'],
 		['Read the docs', 'tiles.run/book', 'https://tiles.run/book'],
 		[
 			'Report an issue',
@@ -83,204 +120,282 @@
 			]
 		]
 	};
+
+	function reset() {
+		if (tab === 'Inference') return resetInference();
+		for (const [key] of rows[tab]) settings[key] = defaultSettings[key];
+	}
 </script>
 
-<dialog class="tile" bind:this={dialog} onclose={() => (open = false)} aria-label="Settings">
-	<nav>
-		<h2>Settings</h2>
-		{#each tabs as name (name)}
-			<button class="tile row-tile" class:on={tab === name} onclick={() => (tab = name)}
-				>{name}</button
+{#snippet release()}
+	<a
+		class="release"
+		href="https://tiles.run/about"
+		target="_blank"
+		rel="noreferrer"
+		aria-label="About Tiles on the web"
+	>
+		<Logo size={32} />
+		<span
+			>{tab === 'About' ? 'Tiles' : 'Tiles release'}
+			<small class="mono-label muted"
+				>{version ? 'Version ' + version : 'UI version ' + __UI_VERSION__}</small
 			>
-		{/each}
-	</nav>
+		</span>
+	</a>
+{/snippet}
 
-	<div class="body">
-		<h3>{tab}</h3>
-		{#if tab === 'Engine'}
-			<EngineSettings />
-		{:else if tab === 'Inference'}
-			<InferenceSettings />
-		{:else if tab === 'About'}
-			<div class="app">
-				<Logo size={40} />
-				<span
-					><b>Tiles</b>{#if version}<small class="muted">Version {version}</small>{/if}</span
+<dialog bind:this={dialog} aria-label="Settings" class:showNav onclose={() => (open = false)}>
+	{#if open}
+		{#if showNav}
+			<nav aria-label="Settings sections">
+				<h2 class="mono-label muted">Settings</h2>
+				{#each tabs as name (name)}
+					<button
+						class="nav-item"
+						class:on={tab === name}
+						aria-pressed={tab === name}
+						onclick={() => select(name)}>{name}</button
+					>
+				{/each}
+			</nav>
+		{/if}
+		<Titlebar title={'Settings / ' + tab} onback={() => (open = false)}>
+			<button
+				class="icon-button"
+				aria-label={showNav ? 'Hide settings menu' : 'Show settings menu'}
+				aria-expanded={showNav}
+				onclick={toggleNav}
+			>
+				<Icon name="sidebar" />
+			</button>
+			{#snippet webClose()}
+				<button class="icon-button" aria-label="Close settings" onclick={() => (open = false)}
+					><Icon name="close" /></button
 				>
+			{/snippet}
+		</Titlebar>
+		{#key tab}
+			<div class="body" inert={narrow.current && menu}>
+				<section aria-label={tab}>
+					<h3 tabindex="-1">{tab}</h3>
+					{#if tab === 'Engine'}
+						<EngineSettings />
+					{:else if tab === 'Account'}
+						<Account inline>
+							{@render release()}
+						</Account>
+					{:else if tab === 'About'}
+						{@render release()}
+						<div class="links">
+							{#each links as [label, where, href] (href)}
+								<a class="link" {href} target="_blank" rel="noreferrer">
+									<span>{label}<small class="muted">{where}</small></span>
+									<Icon name="externalLink" />
+								</a>
+							{/each}
+						</div>
+						<p class="legal muted">© 2026 Tiles Privacy Technologies Pvt. Ltd.</p>
+					{:else}
+						{#if tab === 'Inference'}
+							<InferenceSettings />
+						{:else}
+							{#each rows[tab] as [key, label, hint] (key)}
+								<label class="row" title={hint}>
+									<span hidden id="hint-{key}">{hint}</span>
+									{label}
+									<input
+										type="checkbox"
+										role="switch"
+										aria-describedby="hint-{key}"
+										bind:checked={settings[key]}
+									/>
+								</label>
+							{/each}
+						{/if}
+						<div class="row reset">
+							<span>Reset to defaults</span>
+							<button
+								class="plate"
+								disabled={tab === 'Inference' && !inference.changed.length}
+								onclick={reset}
+							>
+								<Icon name="reset" />Reset to defaults
+							</button>
+						</div>
+					{/if}
+				</section>
 			</div>
-			{#each links as [label, where, href] (href)}
-				<a class="link" {href} target="_blank" rel="noreferrer">
-					<span>{label}<small class="muted">{where}</small></span>
-					<Icon name="open" size={14} />
-				</a>
-			{/each}
-			<p class="legal">© 2026 Tiles Privacy Technologies Pvt. Ltd.</p>
-		{:else}
-			{#each rows[tab] as [key, label, hint] (key)}
-				<label class="row">
-					<span>{label}<small class="muted">{hint}</small></span>
-					<input type="checkbox" role="switch" bind:checked={settings[key]} />
-				</label>
-			{/each}
-		{/if}
-	</div>
-
-	<footer>
-		{#if tab === 'General' || tab === 'Display'}
-			<button class="plate ghost" onclick={() => Object.assign(settings, defaultSettings)}
-				>Reset to defaults</button
-			>
-		{:else if tab === 'Inference'}
-			<button class="plate ghost" disabled={!inference.changed.length} onclick={resetInference}
-				>Reset to defaults</button
-			>
-		{/if}
-		<button class="plate" onclick={() => (open = false)}>Done</button>
-	</footer>
+		{/key}
+	{/if}
 </dialog>
 
 <style>
-	/* centred under the title bar, clear of the traffic lights */
 	dialog {
-		top: var(--titlebar, 0px);
-		width: min(860px, calc(100vw - 32px));
-		height: min(600px, calc(100% - var(--titlebar, 0px) - 32px));
-		margin: auto;
+		position: fixed;
+		inset: var(--titlebar, 0px) 0 0 var(--rail);
+		width: auto;
+		height: auto;
+		max-width: none;
+		max-height: none;
+		margin: 0;
 		padding: 0;
-		--r: var(--radius-l);
-		background-color: var(--panel);
+		border: 0;
+		background: var(--void);
 		color: var(--bone);
+		z-index: 15;
 	}
-
 	dialog[open] {
 		display: grid;
-		grid-template: 1fr auto / 190px 1fr;
+		grid-template: var(--header) minmax(0, 1fr) / minmax(0, 1fr);
 	}
-
-	dialog::backdrop {
-		background: rgb(0 0 0 / 0.55);
-	}
-
 	nav {
-		grid-row: 1 / 3;
-		display: grid;
-		align-content: start;
-		gap: 2px;
-		padding: 16px 10px;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-8);
+		overflow-y: auto;
+		padding: 0 var(--space-16) var(--space-12);
 		border-right: var(--hairline) solid var(--rule);
 	}
-
-	h2 {
-		padding: 0 10px 12px;
-		font-size: 15px;
-		font-weight: 600;
-	}
-
 	nav button {
-		padding: 7px 10px;
-		color: var(--ash);
-		text-align: left;
+		flex: none;
 	}
-
-	nav button.on,
-	nav button:hover {
-		background-color: var(--steel);
-		color: var(--bone);
+	h2 {
+		display: flex;
+		align-items: center;
+		gap: var(--space-8);
+		border-bottom: var(--hairline) solid var(--rule);
+		padding-inline: var(--space-12);
+		flex: 0 0 var(--header);
+		margin: 0 calc(-1 * var(--space-16)) var(--space-4);
 	}
 
 	.body {
-		padding: 22px 26px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		display: grid;
-		align-content: start;
-		gap: 4px;
+		padding: var(--space-32);
 	}
-
+	section {
+		max-width: var(--thread);
+		margin-inline: auto;
+	}
 	h3 {
-		padding-bottom: 8px;
-		font-size: var(--fs-title);
+		font-size: var(--fs-read);
 		font-weight: 600;
+		margin-bottom: var(--space-24);
 	}
-
-	.row {
+	.row,
+	.link,
+	.release {
 		display: flex;
-		justify-content: space-between;
 		align-items: center;
-		gap: 16px;
-		padding: 11px 0;
-		border-bottom: var(--hairline) solid var(--rule);
+		gap: var(--space-16);
+		font-weight: 600;
 		cursor: pointer;
-	}
-
-	small {
-		display: block;
-		font-size: var(--fs-body);
-	}
-
-	.app {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		padding: 4px 0 16px;
-	}
-
-	.app b {
-		font-size: 15px;
-		font-weight: 600;
-	}
-
-	/* a row like the settings on the other tabs, not a card */
-	.link {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 11px 0;
-		border-bottom: var(--hairline) solid var(--rule);
-		color: var(--bone);
 		text-decoration: none;
 	}
-
+	.row {
+		justify-content: space-between;
+		padding-block: var(--space-16);
+		box-shadow: inset 0 -1px var(--rule);
+	}
+	.reset {
+		margin-top: var(--space-24);
+		cursor: default;
+	}
+	.reset button {
+		padding: var(--space-12) var(--space-16);
+		min-width: 174px;
+		border: 0;
+	}
+	.release {
+		width: fit-content;
+	}
+	.release small {
+		display: block;
+		margin-top: var(--space-4);
+	}
+	.links {
+		display: grid;
+		gap: var(--space-12);
+		margin-block: var(--space-24);
+	}
+	.link {
+		justify-content: space-between;
+		gap: var(--space-12);
+		padding: var(--space-16);
+		background: transparent;
+		clip-path: var(--cut-right);
+		overflow-wrap: anywhere;
+		transition: background-color var(--dur-state);
+	}
+	.link:hover,
+	.link:focus-visible {
+		background-color: var(--steel);
+	}
+	.link:focus-visible {
+		outline-offset: -2px;
+	}
 	.link :global(svg) {
+		color: var(--slate);
 		flex: none;
-		color: var(--slate);
-		transition: color var(--dur-state);
 	}
-
-	.link:hover :global(svg) {
-		color: var(--bone);
-	}
-
+	.link small,
 	.legal {
-		padding-top: 14px;
-		font-size: var(--fs-label);
-		color: var(--slate);
+		display: block;
+		font: 400 var(--fs-body)/var(--lh-small) var(--font-ui);
 	}
-
-	footer {
-		display: flex;
-		justify-content: flex-end;
-		gap: 8px;
-		padding: 12px 20px;
-		border-top: var(--hairline) solid var(--rule);
-	}
-
-	@media (max-width: 700px) {
-		dialog[open] {
-			grid-template: auto 1fr auto / 1fr;
+	@media (min-width: 768px) {
+		dialog.showNav {
+			grid-template-columns: var(--sidebar) minmax(0, 1fr);
 		}
-
 		nav {
-			grid-row: auto;
-			display: flex;
-			flex-wrap: wrap;
-			border-right: 0;
-			border-bottom: var(--hairline) solid var(--rule);
+			grid-row: 1 / 3;
 		}
-
+		button[aria-expanded]:not(:hover) {
+			background: transparent;
+			color: var(--slate);
+		}
+	}
+	@media (max-width: 960px) {
+		.body {
+			padding: var(--space-24);
+		}
+	}
+	@media (max-width: 767px) {
+		dialog {
+			left: 0;
+		}
+		nav,
+		.body {
+			grid-column: 1;
+			grid-row: 2;
+		}
+		nav {
+			background: var(--void);
+			z-index: 1;
+			padding-top: var(--space-12);
+			border: 0;
+		}
 		h2 {
+			display: none;
+		}
+		.body {
+			padding: var(--space-16);
+		}
+	}
+	@media (max-width: 480px) {
+		.reset span {
+			display: none;
+		}
+		.reset button {
 			width: 100%;
+			justify-content: center;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.body {
+			animation: fade-in var(--dur-state) ease-out;
 		}
 	}
 </style>

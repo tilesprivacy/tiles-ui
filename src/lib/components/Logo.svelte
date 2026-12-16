@@ -1,21 +1,24 @@
 <script lang="ts">
-	import logo from '#lib/assets/logo.svg?raw';
+	import mark from '#lib/assets/logo.svg?raw';
 
-	let { size = 22 }: { size?: number } = $props();
+	let { size = 24 }: { size?: number } = $props();
 </script>
 
-<span style:width="{size}px" style:height="{size}px">{@html logo}</span>
+<span style:width="{size}px" style:height="{size}px" aria-hidden="true">
+	{@html mark}
+</span>
 
 <style>
 	span {
-		display: block;
+		display: grid;
+		place-items: center;
 		flex: none;
 		color: var(--bone);
 	}
 
 	span :global(svg) {
 		display: block;
-		width: 100%;
-		height: 100%;
+		width: calc(100% * 20 / 24);
+		height: calc(100% * 20 / 24);
 	}
 </style>
