@@ -2,9 +2,8 @@ import { SvelteSet } from 'svelte/reactivity';
 import { api } from '#lib/api.ts';
 import type { Session } from '#lib/types.ts';
 
-function group(created: number, today: number) {
-	return created >= today ? 'Today' : 'Older';
-}
+export const chatFilters = ['All chats', 'Today', 'Yesterday', 'Last 7 days', 'Older'] as const;
+export type ChatFilter = (typeof chatFilters)[number];
 
 class Sessions {
 	list = $state<Session[]>([]);
@@ -31,15 +30,20 @@ class Sessions {
 		this.list = [{ id, name: name.slice(0, 80), created_at: Date.now() }, ...this.list];
 	}
 
-	// newest first, grouped into Today and Older
-	grouped(query = '') {
-		const today = new Date().setHours(0, 0, 0, 0);
-		const needle = query.trim().toLowerCase();
+	grouped(filter: ChatFilter, today: number) {
+		const day = new Date(today);
+		const yesterday = new Date(today).setDate(day.getDate() - 1);
+		const week = day.setDate(day.getDate() - 6);
 		const groups = new Map<string, Session[]>();
 		for (const session of this.list) {
-			if (needle && !session.name.toLowerCase().includes(needle)) continue;
-			const name = group(session.created_at, today);
-			groups.set(name, [...(groups.get(name) ?? []), session]);
+			const created = session.created_at;
+			if (filter === 'Today' && created < today) continue;
+			if (filter === 'Yesterday' && (created < yesterday || created >= today)) continue;
+			if (filter === 'Last 7 days' && created < week) continue;
+			if (filter === 'Older' && created >= week) continue;
+			const name = filter === 'All chats' ? (created >= today ? 'Today' : 'Older') : filter;
+			if (!groups.has(name)) groups.set(name, []);
+			groups.get(name)!.push(session);
 		}
 		return [...groups];
 	}

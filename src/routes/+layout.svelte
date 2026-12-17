@@ -28,11 +28,15 @@
 	let settingsDialog = $state<ReturnType<typeof Settings>>();
 	let menuOpen = $state(false);
 	let sidebarMotion = $state<'slide' | 'push'>();
-	let privacyOpen = $state(false);
-	let privacyWrap = $state<HTMLDivElement>();
 	const mobile = new MediaQuery('(max-width: 767px)');
-	const modelsOpen = $derived(page.url.pathname === '/models');
-	const collapsed = $derived(mobile.current ? !menuOpen : modelsOpen || !settings.sidebarOpen);
+	const sectionTitle = $derived(
+		page.url.pathname === '/models'
+			? 'Models'
+			: page.url.pathname === '/devices'
+				? 'Connect a Device'
+				: undefined
+	);
+	const collapsed = $derived(mobile.current ? !menuOpen : !!sectionTitle || !settings.sidebarOpen);
 
 	$effect(() => {
 		if (!mobile.current) menuOpen = false;
@@ -41,40 +45,18 @@
 
 	function openAccount() {
 		menuOpen = false;
-		privacyOpen = false;
 		settingsDialog?.openAccount();
 	}
 
 	function closeOverlays() {
 		settingsOpen = false;
 		menuOpen = false;
-		privacyOpen = false;
 	}
 
 	function toggleSettings() {
 		menuOpen = false;
-		privacyOpen = false;
 		settingsOpen = !settingsOpen;
 	}
-
-	$effect(() => {
-		if (!privacyOpen) return;
-		const outside = (e: MouseEvent) => {
-			if (!privacyWrap?.contains(e.target as Node)) privacyOpen = false;
-		};
-		const esc = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') {
-				e.preventDefault();
-				privacyOpen = false;
-			}
-		};
-		document.addEventListener('mousedown', outside);
-		window.addEventListener('keydown', esc);
-		return () => {
-			document.removeEventListener('mousedown', outside);
-			window.removeEventListener('keydown', esc);
-		};
-	});
 
 	function toggleSidebar() {
 		sidebarMotion = mobile.current ? 'slide' : 'push';
@@ -85,9 +67,8 @@
 	}
 
 	function openChats(e: MouseEvent) {
-		if (!modelsOpen) e.preventDefault();
+		if (!sectionTitle) e.preventDefault();
 		settingsOpen = false;
-		privacyOpen = false;
 		if (mobile.current || collapsed) toggleSidebar();
 	}
 
@@ -142,7 +123,6 @@
 		menuOpen = false;
 		searching = false;
 		settingsOpen = false;
-		privacyOpen = false;
 	});
 
 	// newest first, up goes to a newer chat
@@ -154,7 +134,11 @@
 
 	function shortcut(e: KeyboardEvent) {
 		// dialogs and popovers handle escape first
-		if (e.key === 'Escape' && !document.querySelector('dialog:modal, :popover-open')) {
+		if (
+			e.key === 'Escape' &&
+			!e.defaultPrevented &&
+			!document.querySelector('dialog:modal, :popover-open, [data-dropdown-menu-content]')
+		) {
 			if (searching) searching = false;
 			else if (settingsOpen) settingsDialog?.back();
 			else if (menuOpen) menuOpen = false;
@@ -214,12 +198,12 @@
 						onclick={() => (menuOpen = false)}
 					></button>
 				{/if}
-				<main class:chat={!modelsOpen} inert={settingsOpen || menuOpen}>
+				<main class:chat={!sectionTitle} inert={settingsOpen || menuOpen}>
 					{#if settingsOpen}
 						<div class="header-space"></div>
 					{:else}
-						<Titlebar title={modelsOpen ? 'Models' : undefined}>
-							{#if mobile.current || !modelsOpen}
+						<Titlebar title={sectionTitle}>
+							{#if mobile.current || !sectionTitle}
 								<div class="sidebar-toggle">
 									<button
 										class="toggle icon-button"
@@ -234,40 +218,19 @@
 								</div>
 							{/if}
 							{#snippet webClose()}
-								{#if modelsOpen}
-									<a href="/" class="icon-button" aria-label="Close models" title="Close models"
-										><Icon name="close" /></a
+								{#if sectionTitle}
+									<a
+										href="/"
+										class="icon-button"
+										aria-label="Close {sectionTitle.toLowerCase()}"
+										title="Close {sectionTitle.toLowerCase()}"><Icon name="close" /></a
 									>
 								{/if}
 							{/snippet}
 						</Titlebar>
 					{/if}
-					{#if !modelsOpen}
+					{#if !sectionTitle}
 						<div class="actions">
-							<div class="privacy-wrap" bind:this={privacyWrap}>
-								<button
-									type="button"
-									class="icon-button"
-									aria-label="Chat privacy"
-									aria-expanded={privacyOpen}
-									aria-controls="privacy-card"
-									onclick={() => (privacyOpen = !privacyOpen)}><Icon name="secure" /></button
-								>
-								<div
-									id="privacy-card"
-									class="privacy-card chat-popover"
-									class:open={privacyOpen}
-									role="region"
-									aria-label="Chat privacy"
-								>
-									<h2 class="mono-label">This chat is secure</h2>
-									<p>
-										Tiles runs the model locally. {devices.list.length
-											? 'You can share messages by link or sync them with linked devices.'
-											: 'Your messages stay on this device unless you share them.'}
-									</p>
-								</div>
-							</div>
 							{#key [page.params.id, tiles.atproto?.did].join(':')}
 								<ShareChat id={page.params.id} onaccount={openAccount} />
 							{/key}
@@ -366,45 +329,6 @@
 	}
 	.sidebar-toggle {
 		position: relative;
-	}
-	.privacy-wrap {
-		position: relative;
-	}
-	.privacy-card {
-		position: absolute;
-		top: calc(100% + 12px);
-		right: 0;
-		width: min(370px, calc(100vw - 76px));
-		padding: var(--space-16);
-		z-index: 20;
-		visibility: hidden;
-		opacity: 0;
-		pointer-events: none;
-		transition: opacity var(--dur-state);
-	}
-	.privacy-card.open {
-		visibility: visible;
-		opacity: 1;
-		pointer-events: auto;
-	}
-	@media (any-hover: hover) {
-		.privacy-wrap:has(> button:hover) .privacy-card:not(.open) {
-			visibility: visible;
-			opacity: 1;
-			transition-delay: 200ms;
-		}
-	}
-	:global(:root:not([data-input='pointer']))
-		.privacy-wrap:has(> button:focus-visible)
-		.privacy-card:not(.open) {
-		visibility: visible;
-		opacity: 1;
-	}
-	.privacy-card p {
-		margin-top: var(--space-8);
-		font-size: var(--fs-read);
-		line-height: var(--lh-read);
-		color: var(--slate);
 	}
 	.offline {
 		position: absolute;

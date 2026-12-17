@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Account from './Account.svelte';
-	import Devices from './Devices.svelte';
 	import Icon from './Icon.svelte';
 	import Logo from './Logo.svelte';
 	import { keys, percent, size, timeLeft } from '#lib/format.ts';
 	import { models } from '#lib/state/models.svelte.ts';
-	import { sessions } from '#lib/state/sessions.svelte.ts';
+	import { chatFilters, sessions, type ChatFilter } from '#lib/state/sessions.svelte.ts';
 
 	let {
 		searching = false,
@@ -28,39 +27,38 @@
 		onsearch: () => void;
 	} = $props();
 
-	const filterOptions = [
-		{ value: 'all', label: 'All chats' },
-		{ value: 'generating', label: 'Generating' },
-		{ value: 'idle', label: 'Idle' }
-	] as const;
+	let today = $state(new Date().setHours(0, 0, 0, 0));
+
+	// refresh open filters at local midnight
+	$effect(() => {
+		const midnight = new Date(today).setHours(24);
+		const timer = setTimeout(
+			() => (today = new Date().setHours(0, 0, 0, 0)),
+			midnight - Date.now()
+		);
+		return () => clearTimeout(timer);
+	});
 
 	const sortOptions = ['A to Z', 'Z to A', 'Old to new', 'New to old'] as const;
 
-	let filter = $state<(typeof filterOptions)[number]['value']>('all');
+	let filter = $state<ChatFilter>('All chats');
 	let sort = $state<(typeof sortOptions)[number]>('New to old');
 	let openMenu = $state<'filter' | 'sort' | null>(null);
 	let filterWrap = $state<HTMLElement>();
 	let sortWrap = $state<HTMLElement>();
 
-	const groups = $derived(sessions.grouped());
+	const groups = $derived(sessions.grouped(filter, today));
 	const visibleGroups = $derived.by(() => {
-		const mapped = groups
-			.map(([name, rows]) => {
-				const filtered = rows.filter((session) => {
-					if (filter === 'generating') return sessions.busy.has(session.id);
-					if (filter === 'idle') return !sessions.busy.has(session.id);
-					return true;
-				});
-				const sorted = [...filtered];
-				if (sort === 'A to Z') sorted.sort((a, b) => a.name.localeCompare(b.name));
-				else if (sort === 'Z to A') sorted.sort((a, b) => b.name.localeCompare(a.name));
-				else if (sort === 'Old to new') sorted.reverse();
-				return [name, sorted] as const;
-			})
-			.filter(([, rows]) => rows.length > 0);
+		const mapped = groups.map(([name, rows]) => {
+			const sorted = [...rows];
+			if (sort === 'A to Z') sorted.sort((a, b) => a.name.localeCompare(b.name));
+			else if (sort === 'Z to A') sorted.sort((a, b) => b.name.localeCompare(a.name));
+			else if (sort === 'Old to new') sorted.reverse();
+			return [name, sorted] as const;
+		});
 		return sort === 'Old to new' ? [...mapped].reverse() : mapped;
 	});
-	const filterLabel = $derived(filterOptions.find((o) => o.value === filter)?.label ?? 'Filter');
+	const devicesOpen = $derived(page.url.pathname === '/devices');
 	const modelsOpen = $derived(page.url.pathname === '/models');
 
 	const active = $derived(models.active);
@@ -103,7 +101,7 @@
 <nav aria-label="Tiles">
 	<div class="rail">
 		<div class="rail-item brand-wrap">
-			<a class="brand" href="/" onclick={onnavigate} aria-label="New chat"><Logo size={32} /></a>
+			<a class="brand" href="/" onclick={onnavigate} aria-label="New chat"><Logo size={24} /></a>
 			<span class="control-tip right" aria-hidden="true">New chat</span>
 		</div>
 		<div class="rail-item">
@@ -127,7 +125,8 @@
 				href={page.params.id ? page.url.pathname : '/'}
 				onclick={onchats}
 				aria-label="Chats"
-				aria-current={!modelsOpen && !settingsOpen ? 'page' : undefined}><Icon name="chat" /></a
+				aria-current={!modelsOpen && !devicesOpen && !settingsOpen ? 'page' : undefined}
+				><Icon name="chat" /></a
 			>
 			<span class="control-tip right" aria-hidden="true">Chats</span>
 		</div>
@@ -147,7 +146,16 @@
 			</a>
 			<span class="control-tip right" aria-hidden="true">{tip || 'Models'}</span>
 		</div>
-		<Devices />
+		<div class="rail-item">
+			<a
+				href="/devices"
+				class="icon-button"
+				onclick={onnavigate}
+				aria-current={devicesOpen && !settingsOpen ? 'page' : undefined}
+				aria-label="Connect a Device"><Icon name="device" /></a
+			>
+			<span class="control-tip right" aria-hidden="true">Connect a Device</span>
+		</div>
 		<div class="rail-item">
 			<button
 				class="icon-button"
@@ -167,7 +175,7 @@
 				<button
 					type="button"
 					class="icon-button"
-					class:filtered={filter !== 'all'}
+					class:filtered={filter !== 'All chats'}
 					aria-label="Filter chats"
 					aria-haspopup="menu"
 					aria-expanded={openMenu === 'filter'}
@@ -176,24 +184,24 @@
 					<Icon name="filter" />
 				</button>
 				<span class="control-tip" aria-hidden="true"
-					>{filter === 'all' ? 'Filter' : filterLabel}</span
+					>{filter === 'All chats' ? 'Filter' : filter}</span
 				>
 				{#if openMenu === 'filter'}
-					<div class="dropdown chat-popover" role="menu" aria-label="Filter chats">
-						{#each filterOptions as option (option.value)}
+					<div class="dropdown filter-menu chat-popover" role="menu" aria-label="Filter chats">
+						{#each chatFilters as option (option)}
 							<button
 								type="button"
 								class="nav-item"
-								class:on={filter === option.value}
+								class:on={filter === option}
 								role="menuitemradio"
-								aria-checked={filter === option.value}
+								aria-checked={filter === option}
 								onclick={() => {
-									filter = option.value;
+									filter = option;
 									openMenu = null;
 								}}
 							>
-								<span>{option.label}</span>
-								{#if filter === option.value}<Icon name="check" />{/if}
+								<span>{option}</span>
+								{#if filter === option}<Icon name="check" />{/if}
 							</button>
 						{/each}
 					</div>
@@ -266,16 +274,11 @@
 					</div>
 				</section>
 			{:else}
-				{#if !sessions.reason && filter !== 'all'}
+				{#if !sessions.reason && filter !== 'All chats'}
 					<div class="empty">
 						<Icon name="filter" size={20} />
 						<strong>No matching chats</strong>
-						<p class="muted" role="status">
-							{filter === 'generating'
-								? 'No chats are generating a response right now.'
-								: 'No chats are idle right now.'}
-						</p>
-						<button class="plate" onclick={() => (filter = 'all')}
+						<button class="plate" onclick={() => (filter = 'All chats')}
 							><Icon name="close" />Clear filter</button
 						>
 					</div>
@@ -318,10 +321,12 @@
 	}
 	.brand-wrap {
 		width: 100%;
-		height: var(--rail);
-		margin-bottom: var(--space-4);
+		height: var(--header);
 	}
 	.brand {
+		text-decoration: none;
+		flex-direction: column;
+		gap: 0;
 		flex: none;
 		display: flex;
 		justify-content: center;
@@ -376,6 +381,10 @@
 		padding: 7px;
 		display: grid;
 		gap: 0;
+	}
+	.filter-menu {
+		right: 50%;
+		translate: calc(50% - 10px) 1px;
 	}
 	.dropdown .nav-item {
 		width: 100%;
@@ -447,10 +456,6 @@
 		gap: var(--space-8);
 		text-align: center;
 		padding: var(--space-24) var(--space-8);
-	}
-	.empty p {
-		padding: 0;
-		line-height: var(--lh-small);
 	}
 	.empty button {
 		margin-top: var(--space-8);

@@ -24,8 +24,13 @@
 	border-right: var(--hairline) solid var(--rule);
 }
 
+.sidebar-panel .chat,
+.sidebar-panel nav .nav-item {
+	padding: var(--space-4) var(--space-8);
+}
+
 .sidebar-panel .nav-item.on::before {
-	inset-block: var(--space-12);
+	inset-block: calc(50% - var(--space-8));
 }
 
 /* only animate toggles in the layout that started them */
@@ -298,9 +303,14 @@ dialog.confirmation {
 	box-shadow: var(--shadow-float);
 	--cut: calc(var(--chamfer) * 0.707);
 	background:
-		linear-gradient(-45deg, transparent var(--cut), var(--void) 0) padding-box,
+		linear-gradient(-45deg, transparent var(--cut), var(--popover-surface, var(--void)) 0)
+			padding-box,
 		linear-gradient(-45deg, transparent var(--cut), var(--rule) 0) border-box;
 	border: var(--hairline) solid transparent;
+}
+
+.chat-popover {
+	--popover-surface: var(--steel);
 }
 
 /* chamfered hover tooltip matching Figma Hover (Compact) */

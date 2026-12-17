@@ -38,8 +38,13 @@ async function send(path: string, request: RequestInit) {
 	return res;
 }
 
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-	const res = await send(path, init(method, body));
+export async function api<T>(
+	path: string,
+	method = 'GET',
+	body?: unknown,
+	signal?: AbortSignal
+): Promise<T> {
+	const res = await send(path, init(method, body, signal));
 	return (await res.json()).data;
 }
 

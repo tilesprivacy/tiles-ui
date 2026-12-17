@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { desktop } from '#lib/desktop.ts';
+	import KeepAwake from './KeepAwake.svelte';
 	import Titlebar from './Titlebar.svelte';
 	import EngineSettings from './EngineSettings.svelte';
 	import Icon from './Icon.svelte';
@@ -18,6 +20,7 @@
 		$props();
 
 	let dialog: HTMLDialogElement;
+	let awake = $state<KeepAwake>();
 	let toggle = $state<HTMLButtonElement>();
 	const tabs = ['General', 'Display', 'Engine', 'Inference', 'Account', 'About'] as const;
 	const pages = ['Plans', 'License'] as const;
@@ -141,6 +144,7 @@
 
 	function reset() {
 		if (tab === 'Inference') return resetInference();
+		if (tab === 'General') void awake?.pick(0);
 		for (const [key] of rows[tab]) settings[key] = defaultSettings[key];
 	}
 </script>
@@ -165,9 +169,9 @@
 	>
 		<Logo size={32} />
 		<span
-			>{tab === 'About' ? 'Tiles' : 'Tiles release'}
+			>Tiles
 			<small class="mono-label muted">
-				{#await releaseVersion() then label}{label}{/await}
+				{#await releaseVersion() then label}Alpha - {label}{/await}
 			</small>
 		</span>
 	</a>
@@ -222,9 +226,7 @@
 						{#if tab === 'Engine'}
 							<EngineSettings />
 						{:else if tab === 'Account'}
-							<Account onpage={(page) => select(page, true)}>
-								{@render release()}
-							</Account>
+							<Account onpage={(page) => select(page, true)} />
 						{:else if tab === 'Plans'}
 							<Plans onlicense={() => select('License', true)} />
 						{:else if tab === 'License'}
@@ -258,6 +260,7 @@
 										/>
 									</label>
 								{/each}
+								{#if tab === 'General' && desktop()}<KeepAwake bind:this={awake} />{/if}
 							{/if}
 							<div class="row reset">
 								<span>Reset to defaults</span>
@@ -311,7 +314,7 @@
 		height: 100%;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-4);
+		gap: 0;
 		overflow-y: auto;
 		padding: 0 var(--space-16) var(--space-12);
 	}
@@ -332,11 +335,11 @@
 		width: 20px;
 		border: solid var(--rule);
 		border-width: 0 0 1px 1px;
-		height: 19px;
+		height: 15px;
 	}
 	.pages::after {
-		top: 19px;
-		height: 42px;
+		top: 15px;
+		height: 34px;
 	}
 	nav button {
 		flex: none;
@@ -348,7 +351,7 @@
 		border-bottom: var(--hairline) solid var(--rule);
 		padding-inline: var(--space-16);
 		flex: 0 0 var(--header);
-		margin: 0 calc(-1 * var(--space-16)) var(--space-8);
+		margin: 0 calc(-1 * var(--space-16)) var(--space-12);
 	}
 
 	.body {

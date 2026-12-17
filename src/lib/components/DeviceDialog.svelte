@@ -1,484 +1,452 @@
 <script lang="ts">
+	import { onMount, tick, untrack } from 'svelte';
 	import Icon from './Icon.svelte';
-	import { deviceName, devices } from '#lib/state/devices.svelte.ts';
-	import { tiles } from '#lib/state/tiles.svelte.ts';
-	import { toasts } from '#lib/state/toasts.svelte.ts';
+	import network from '#lib/assets/network.png';
+	import compute from '#lib/assets/compute.png';
+	import {
+		devices,
+		deviceName,
+		duration,
+		type Peer,
+		type DeviceAction
+	} from '#lib/state/devices.svelte.ts';
 	import type { Device } from '#lib/types.ts';
 
 	let {
-		view = $bindable(null),
-		sync
-	}: { view?: 'link' | Device | null; sync: (device: Device) => Promise<void> } = $props();
+		action,
+		selected,
+		account,
+		peers,
+		pending,
+		onclose,
+		onconfirm,
+		oninvite,
+		onshare,
+		onview
+	}: {
+		action: DeviceAction;
+		selected?: Device;
+		account: string;
+		peers: Peer[];
+		pending: string[];
+		onclose: () => void;
+		onconfirm: () => void;
+		oninvite: (id: string) => void;
+		onshare: () => Promise<void>;
+		onview: (id: string) => void;
+	} = $props();
 
 	let dialog: HTMLDialogElement;
-	let tab = $state<'join' | 'invite'>('join');
-	// the other device's ID or the code it made, and the name it gets here
-	let input = $state('');
-	let name = $state('');
-	let code = $state('');
+	const peer = $derived(action === 'peer');
+	const revokingPeer = $derived(selected && 'expires_at' in selected);
+	let step = $state<'did' | 'token' | 'name' | 'confirm'>(
+		untrack(() => {
+			if (action === 'stop' || action === 'revoke') return 'confirm';
+			return selected ? 'name' : 'did';
+		})
+	);
+	let did = $state(untrack(() => selected?.user_id ?? ''));
+	let nickname = $state(untrack(() => selected?.username ?? ''));
+	let token = $state('');
+	let pasted = $state(false);
+	let copied = $state(false);
 	let busy = $state(false);
 	let error = $state('');
-	let unlinking = $state(false);
+	let duplicate = $state('');
+	let limit = $state('1 day');
+	let days = $state<number | undefined>(0);
+	let hours = $state<number | undefined>(0);
+	let touched = $state(false);
+	const custom = $derived(limit === 'Custom');
+	const total = $derived(custom ? (days ?? 0) * 24 + (hours ?? 0) : limit === '1 hour' ? 1 : 24);
+	const invalidTime = $derived(
+		custom &&
+			(!Number.isInteger(days ?? 0) ||
+				!Number.isInteger(hours ?? 0) ||
+				(days ?? 0) < 0 ||
+				(hours ?? 0) < 0 ||
+				total <= 0 ||
+				!Number.isSafeInteger(total * 3600000) ||
+				!Number.isSafeInteger(Date.now() + total * 3600000))
+	);
+	const name = $derived(nickname.trim());
+	const conflict = $derived(
+		[...devices.list, ...peers].some(
+			(d) => d.user_id !== did && d.username?.toLowerCase() === name.toLowerCase()
+		)
+	);
+	const duplicateName = 'Nickname already in use. Choose another.';
 
-	const device = $derived(view && view !== 'link' ? view : null);
-	// the invited device, once it has joined
-	const joined = $derived(code ? devices.list.find((d) => d.user_id === input.trim()) : undefined);
-
+	onMount(() => dialog.showModal());
 	$effect(() => {
-		if (view && !dialog.open) {
-			reset();
-			name = device?.username ?? '';
-			dialog.showModal();
+		if (step === 'name' || step === 'did') dialog.querySelector('input')?.focus();
+	});
+
+	async function paste() {
+		try {
+			did = (await navigator.clipboard.readText()).trim();
+			pasted = !!did;
+			error = duplicate = '';
+		} catch {
+			error = 'Couldn’t read the clipboard. Paste the DID manually.';
 		}
-		if (!view && dialog.open) dialog.close();
-	});
-
-	// the invited device joins on its own, so look for it while the code shows
-	$effect(() => {
-		if (!code || joined) return;
-		const timer = setInterval(() => devices.load(), 3000);
-		return () => clearInterval(timer);
-	});
-
-	function reset() {
-		input = name = code = error = '';
-		busy = unlinking = false;
 	}
 
-	function pick(next: typeof tab) {
-		tab = next;
-		reset();
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(token);
+			copied = true;
+			error = '';
+		} catch {
+			error = 'Couldn’t copy the token. Try again.';
+		}
 	}
 
-	async function copy(text: string) {
-		await navigator.clipboard.writeText(text);
-		toasts.show('Copied');
+	function checkDid() {
+		did = did.trim();
+		if (did === account) return 'That’s this device’s DID. Use the other device’s DID.';
+		if (!/^did:key:z6Mk[1-9A-HJ-NP-Za-km-z]{44}$/.test(did))
+			return 'Invalid Tiles DID. Use the DID under Tiles account.';
+		if (devices.list.some((d) => d.user_id === did) || pending.includes(did)) {
+			duplicate = 'View device';
+			return 'This device is already paired.';
+		}
+		const existing = peers.find((p) => p.user_id === did);
+		if (peers.some((p) => p.user_id === did && p.expires_at * 1000 > Date.now())) {
+			duplicate = 'View device';
+			return 'This device is already paired.';
+		}
+		if (existing && peer) nickname = existing.username ?? '';
+		return '';
 	}
 
-	async function run(action: () => Promise<void>) {
+	async function submit() {
+		if (busy) return;
+		if (step === 'confirm') return onconfirm();
+		if (step === 'token') return copied && onclose();
+		if (duplicate) return onview(did);
 		busy = true;
 		error = '';
 		try {
-			await action();
+			if (step === 'did') {
+				error = checkDid();
+				if (error) return;
+				if (peer) step = 'name';
+				else {
+					token = await devices.invite(did);
+					oninvite(did);
+					step = 'token';
+				}
+			} else if (step === 'name') {
+				if (!name || conflict) return;
+				if (peer) {
+					touched = true;
+					if (invalidTime) return;
+					token = await devices.grant(did, total, name);
+					step = 'token';
+					await onshare();
+				} else {
+					await devices.rename(did, name);
+					if (revokingPeer) await onshare();
+					onclose();
+				}
+			}
 		} catch (err) {
-			error = (err as Error).message;
-		}
-		busy = false;
-	}
-
-	const invite = () =>
-		run(async () => {
-			code = await devices.invite(input, name);
-		});
-
-	const join = () =>
-		run(async () => {
-			await devices.join(input, name);
-			toasts.show(name.trim() ? `Linked with ${name.trim()}` : 'Linked');
-			view = null;
-		});
-
-	async function rename(device: Device) {
-		if (name.trim() === (device.username ?? '')) return;
-		try {
-			await devices.rename(device, name);
-		} catch (err) {
-			error = (err as Error).message;
+			if (peer && step === 'name') error = 'Couldn’t generate a token. Try again.';
+			else if (step === 'did')
+				error = 'Couldn’t create a token. Check the Tiles DID and try again.';
+			else
+				error =
+					err instanceof Error && /unique|nickname|already/i.test(err.message)
+						? duplicateName
+						: 'Couldn’t save the nickname. Try again.';
+		} finally {
+			busy = false;
 		}
 	}
-
-	const unlink = (device: Device) =>
-		run(async () => {
-			await devices.unlink(device);
-			toasts.show(`Unlinked ${deviceName(device)}`);
-			view = null;
-		});
 </script>
 
 <dialog
-	class="tile"
+	class="confirmation device-dialog"
 	bind:this={dialog}
-	onclose={() => (view = null)}
-	aria-label={device ? deviceName(device) : 'Link a device'}
+	aria-labelledby="device-heading"
+	oncancel={(e) => {
+		if (busy) e.preventDefault();
+	}}
+	{onclose}
 >
-	<header>
-		<h2>{device ? deviceName(device) : 'Link a device'}</h2>
-		<button class="icon tile row-tile" aria-label="Close" onclick={() => (view = null)}>
-			<Icon name="x" size={15} />
-		</button>
-	</header>
-
-	{#if !devices.network}
-		<p class="notice">
-			<span>Tiles' network is off, so your devices can't reach this one.</span>
-			<button class="plate" onclick={() => run(() => devices.startNetwork())}>Turn on</button>
-		</p>
-	{/if}
-
-	{#if device}
-		<form
-			class="body"
-			onsubmit={(e) => {
-				e.preventDefault();
-				rename(device);
-			}}
-		>
-			<label>
-				<span>Name</span>
-				<input
-					class="field"
-					bind:value={name}
-					onblur={() => rename(device)}
-					placeholder="e.g. Work laptop"
-					spellcheck="false"
-				/>
-			</label>
-			<div class="label">
-				<span>ID</span>
-				<button type="button" class="copy tile" onclick={() => copy(device.user_id)}>
-					<span>{device.user_id}</span><Icon name="copy" size={13} />
-				</button>
-			</div>
-			<p class="muted">Syncing sends each device the chats it doesn't have yet, both ways.</p>
-			{#if error}<p class="error">{error}</p>{/if}
-		</form>
-		<footer>
-			{#if unlinking}
-				<span class="ask">It stops syncing with this one. Unlink it?</span>
-				<button class="plate ghost" onclick={() => (unlinking = false)}>Cancel</button>
-				<button class="plate danger" disabled={busy} onclick={() => unlink(device)}>Unlink</button>
-			{:else}
-				<button class="plate ghost danger" onclick={() => (unlinking = true)}>Unlink</button>
-				<button
-					class="plate primary"
-					disabled={devices.syncing.has(device.user_id)}
-					onclick={() => sync(device)}
-				>
-					{#if devices.syncing.has(device.user_id)}<span class="spin"></span>Syncing…{:else}Sync
-						chats{/if}
-				</button>
+	<form
+		onsubmit={(e) => {
+			e.preventDefault();
+			void submit();
+		}}
+	>
+		{#if step === 'confirm'}
+			{#if action === 'stop'}
+				<header>
+					<h3 id="device-heading">Stop sharing compute?</h3>
+					<p>
+						This stops tasks other devices are running here. Devices stay paired until their tokens
+						expire. Trusted devices can still sync chats.
+					</p>
+				</header>
+			{:else if selected}
+				<header>
+					<h3 id="device-heading">Revoke access for {deviceName(selected)}?</h3>
+					<p>
+						{#if revokingPeer}{#if peers.filter((p) => p.user_id === selected.user_id).length > 1}This
+								revokes compute access in both directions.{:else}This blocks new compute
+								connections.{/if} An active task may continue until its time limit.
+						{:else if devices.list.length > 1}This ends compute access and chat sync for this
+							device. {devices.list.length === 2
+								? 'Your other device stays paired.'
+								: 'Your other devices stay paired.'}
+						{:else}This ends compute access and chat sync. Pair the device again to reconnect.{/if}
+					</p>
+				</header>
 			{/if}
-		</footer>
-	{:else}
-		<div class="body">
-			<p class="muted">
-				Sync chats directly between your devices while Tiles is open on both. Start on the device
-				you want to add.
-			</p>
-			<div class="tabs" role="tablist">
-				<button
-					class="tile row-tile"
-					role="tab"
-					aria-selected={tab === 'join'}
-					class:on={tab === 'join'}
-					onclick={() => pick('join')}>Set up this device</button
-				>
-				<button
-					class="tile row-tile"
-					role="tab"
-					aria-selected={tab === 'invite'}
-					class:on={tab === 'invite'}
-					onclick={() => pick('invite')}>Add another device</button
-				>
-			</div>
-
-			{#if tab === 'join'}
-				<div class="label">
-					<span>Copy this device's ID</span>
-					<button class="copy tile" onclick={() => tiles.account && copy(tiles.account.id)}>
-						<span>{tiles.account?.id}</span><Icon name="copy" size={13} />
-					</button>
-					<small class="muted">
-						On your other device, open Link a device, choose Add another device, and paste this ID.
-					</small>
-				</div>
-				<form
-					class="steps"
-					onsubmit={(e) => {
-						e.preventDefault();
-						if (input.trim()) join();
-					}}
-				>
-					<label>
-						<span>Paste the linking code</span>
-						<textarea
-							class="field mono"
-							bind:value={input}
-							rows="3"
-							spellcheck="false"
-							disabled={busy}></textarea>
-						<small class="muted">Copy the code shown on your other device and paste it here.</small>
-					</label>
-					<label>
-						<span>Name your other device</span>
-						<input
-							class="field"
-							bind:value={name}
-							placeholder="e.g. Work laptop"
-							spellcheck="false"
-							disabled={busy}
-						/>
-					</label>
-					{#if error}<p class="error">{error}</p>{/if}
-					{#if busy}
-						<p class="wait">
-							<span class="spin"></span>Linking with {name.trim() || 'it'}. Keep Tiles open on it.
-						</p>
-					{:else}
-						<button class="plate primary" disabled={!input.trim()}>Link devices</button>
-					{/if}
-				</form>
-			{:else if joined}
-				<p class="done"><Icon name="check" size={15} />Linked with {deviceName(joined)}</p>
-				<button class="plate primary" onclick={() => (view = null)}>Done</button>
-			{:else if code}
-				<div class="label">
-					<span>Copy this linking code</span>
-					<button class="copy tile code" onclick={() => copy(code)}>
-						<span>{code}</span><Icon name="copy" size={13} />
-					</button>
-					<small class="muted">On your other device, paste it under Paste the linking code.</small>
-				</div>
-				<p class="wait"><span class="spin"></span>Waiting for {name.trim() || 'it'} to join…</p>
-			{:else}
-				<form
-					class="steps"
-					onsubmit={(e) => {
-						e.preventDefault();
-						if (input.trim()) invite();
-					}}
-				>
-					<label>
-						<span>Paste your other device's ID</span>
-						<input
-							class="field mono"
-							bind:value={input}
-							placeholder="did:key:z6Mk…"
-							spellcheck="false"
-						/>
-						<small class="muted">
-							On your other device, open Link a device, choose Set up this device, and copy its ID.
-						</small>
-					</label>
-					<label>
-						<span>Name your other device</span>
-						<input
-							class="field"
-							bind:value={name}
-							placeholder="e.g. Work laptop"
-							spellcheck="false"
-						/>
-					</label>
-					{#if error}<p class="error">{error}</p>{/if}
-					<button class="plate primary" disabled={!input.trim() || busy}>Create linking code</button
+		{:else if step === 'did'}
+			<img src={peer ? compute : network} alt="" />
+			<header>
+				<h3 id="device-heading">{peer ? 'Share compute-only' : 'Link a trusted device'}</h3>
+				<p>Find the other device’s DID in Settings → Account → Tiles account.</p>
+			</header>
+			<div class="group">
+				<label class="mono-label" for="device-did">Tiles DID</label>
+				<div class="device-field">
+					<Icon name="device" />
+					<input
+						id="device-did"
+						placeholder="Enter or paste the Tiles DID"
+						autocomplete="off"
+						spellcheck="false"
+						class:mono={did}
+						bind:value={did}
+						disabled={busy}
+						oninput={() => {
+							error = duplicate = '';
+							pasted = false;
+						}}
+					/>
+					<button class="plate" type="button" onclick={paste} disabled={busy}
+						><Icon name={pasted ? 'check' : 'paste'} />{pasted ? 'Pasted' : 'Paste'}</button
 					>
-				</form>
+				</div>
+				{#if error}<span role="alert" class="error">{error}</span>{/if}
+			</div>
+		{:else if step === 'token'}
+			<header>
+				<h3 id="device-heading">
+					{copied ? 'Token copied' : 'Send the pairing token'}
+				</h3>
+				<p>
+					{#if peer}
+						{#if copied}Send the token privately to {name}. It needs the token to verify the pairing
+							and use your compute for {duration(total)}.
+						{:else}Send this token privately to {name}. It must verify the token for {duration(
+								total
+							)} of compute-only access.{/if}
+					{:else if copied}Send the token privately to the receiving device. You won’t see it here
+						again after you select Done.
+					{:else}Copy this token and send it privately to the receiving device. If you lose it,
+						start pairing again.{/if}
+				</p>
+			</header>
+			<div class="group">
+				<label class="mono-label" for="send-token">Token</label>
+				<div class="device-field">
+					<Icon name="key" /><input
+						id="send-token"
+						class="mono"
+						readonly
+						value={token}
+						onclick={(e) => e.currentTarget.select()}
+					/>
+					<button class="plate" type="button" onclick={copy}
+						><Icon name={copied ? 'check' : 'copy'} />{copied ? 'Copied' : 'Copy'}</button
+					>
+				</div>
+				{#if error}<span role="alert" class="error">{error}</span>{/if}
+			</div>
+			<div class="instructions">
+				<div class="mono-label">On the receiving device</div>
+				Open Connect a Device, paste the token and select Verify.
+			</div>
+		{:else if step === 'name'}
+			<header>
+				<h3 id="device-heading">
+					{peer
+						? 'Set up compute sharing'
+						: action === 'host'
+							? 'Name the receiving device'
+							: action === 'receiver'
+								? 'Name your trusted device'
+								: 'Rename device'}
+				</h3>
+				<p>
+					{action === 'receiver'
+						? 'You’re connected. Choose a unique nickname for the host.'
+						: action === 'host'
+							? 'The device verified your token. Choose a unique nickname for it.'
+							: peer
+								? 'Name the device and choose how long it can use your compute. Chats stay private.'
+								: 'Give the device a unique nickname.'}
+				</p>
+			</header>
+			<div class="group">
+				<label class="mono-label" for="device-name">Device nickname</label>
+				<div class="device-field">
+					<Icon name="edit" />
+					<input
+						id="device-name"
+						placeholder="Enter a nickname"
+						autocomplete="off"
+						bind:value={nickname}
+						disabled={busy}
+						oninput={() => (error = '')}
+					/>
+				</div>
+				{#if conflict || error}<span class="error" role="alert"
+						>{conflict ? duplicateName : error}</span
+					>{/if}
+			</div>
+			{#if peer}
+				<div class="group">
+					<div class="mono-label">Time limit</div>
+					<div class="options">
+						{#each ['1 hour', '1 day', 'Custom'] as option}
+							<button
+								class="plate"
+								class:ghost={limit !== option}
+								type="button"
+								aria-pressed={limit === option}
+								onclick={async () => {
+									limit = option;
+									touched = false;
+									await tick();
+									if (custom) dialog.querySelector<HTMLInputElement>('#days')?.focus();
+								}}>{option}</button
+							>
+						{/each}
+					</div>
+					{#if custom}
+						<div class="custom">
+							<label
+								><input
+									id="days"
+									type="number"
+									min="0"
+									bind:value={days}
+									oninput={() => (touched = true)}
+								/>days</label
+							>
+							<label
+								><input
+									type="number"
+									min="0"
+									bind:value={hours}
+									oninput={() => (touched = true)}
+								/>hours</label
+							>
+						</div>
+						{#if invalidTime && touched}<span class="error" role="alert"
+								>Enter a duration greater than zero.</span
+							>{/if}
+					{/if}
+				</div>
 			{/if}
-		</div>
-	{/if}
+		{/if}
+		<footer>
+			{#if step === 'did' || step === 'confirm' || (step === 'name' && (peer || action === 'rename')) || (step === 'token' && !copied)}
+				<button type="button" class="plate ghost" disabled={busy} onclick={onclose}>Cancel</button>
+			{/if}
+			<button
+				class="plate"
+				type="submit"
+				disabled={busy ||
+					(step === 'did' && !did.trim()) ||
+					(step === 'name' && (!name || conflict || invalidTime)) ||
+					(step === 'token' && !copied)}
+			>
+				{#if step === 'confirm'}{action === 'stop' ? 'Stop sharing' : 'Revoke access'}
+				{:else if step === 'did'}{duplicate || 'Verify'}
+				{:else if step === 'name' && peer}{error ? 'Retry' : 'Generate token'}
+				{:else}Done{/if}
+			</button>
+		</footer>
+	</form>
 </dialog>
 
 <style>
-	/* centred under the title bar, clear of the traffic lights */
-	dialog {
-		top: var(--titlebar, 0px);
-		width: min(440px, calc(100vw - 32px));
-		max-height: calc(100% - var(--titlebar, 0px) - 32px);
-		margin: auto;
-		padding: 0;
-		--r: var(--radius-l);
-		background-color: var(--panel);
-		color: var(--bone);
+	dialog.device-dialog {
+		width: min(520px, calc(100% - 32px));
+		padding: 23px;
+		overflow: auto;
 	}
-
-	dialog[open] {
+	form,
+	.group,
+	.instructions {
 		display: grid;
-		grid-template-rows: auto auto 1fr auto;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 20px;
 	}
-
-	dialog::backdrop {
-		background: rgb(0 0 0 / 0.55);
+	img {
+		display: block;
+		width: 100%;
 	}
-
-	header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 14px 14px 4px 20px;
-	}
-
-	h2 {
-		font-size: var(--fs-title);
-		font-weight: 600;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.icon {
-		width: 26px;
-		height: 26px;
-		flex: none;
-		display: grid;
-		place-items: center;
-		color: var(--slate);
-	}
-
-	.icon:hover {
-		background-color: var(--steel);
-		color: var(--bone);
-	}
-
-	.notice {
-		margin: 8px 20px 0;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 8px 8px 8px 12px;
-		border: var(--hairline) solid color-mix(in srgb, var(--alert) 35%, transparent);
-		border-radius: var(--radius);
-		font-size: var(--fs-body);
-		color: var(--ash);
-	}
-
-	.notice .plate {
-		margin-left: auto;
-		padding: 5px 10px;
-	}
-
-	.body,
-	.steps {
-		display: grid;
-		align-content: start;
-		gap: 14px;
-	}
-
-	.body {
-		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		padding: 12px 20px 20px;
-	}
-
-	p,
-	small {
-		font-size: var(--fs-body);
-	}
-
-	label,
-	.label {
-		display: grid;
-		gap: 6px;
-	}
-
-	label > span,
-	.label > span {
-		font-size: var(--fs-body);
-		color: var(--ash);
-	}
-
-	.field {
-		padding: 8px 10px;
-	}
-
-	textarea {
-		resize: vertical;
-		font-size: var(--fs-mono);
-		word-break: break-all;
-	}
-
-	.tabs {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 2px;
-		padding: 2px;
-		border: var(--hairline) solid var(--rule);
-		border-radius: var(--radius);
-	}
-
-	.tabs button {
-		padding: 6px 8px;
-		font-size: var(--fs-body);
-		color: var(--slate);
-	}
-
-	.tabs button:hover,
-	.tabs button.on {
-		background-color: var(--steel);
-		color: var(--bone);
-	}
-
-	/* the tabs sit side by side, the bar would read as a third mark */
-	.tabs button.on::before {
-		display: none;
-	}
-
-	.copy {
-		display: flex;
+	.group {
 		gap: 8px;
-		padding: 8px 10px;
-		background-color: var(--steel);
-		font-family: var(--font-mono);
-		font-size: var(--fs-mono);
-		color: var(--ash);
-		text-align: left;
-		word-break: break-all;
 	}
-
-	.copy:hover {
-		--line: var(--edge);
+	.instructions {
+		gap: 4px;
 	}
-
-	.copy :global(svg) {
-		flex: none;
+	.mono-label,
+	.custom {
 		color: var(--slate);
 	}
-
-	/* a code runs to a few hundred characters */
-	.code span {
-		max-height: 7.5em;
-		overflow-y: auto;
-	}
-
-	.wait,
-	.done {
+	footer,
+	.options,
+	.custom,
+	.custom label {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		color: var(--ash);
+		gap: 8px;
+		flex-wrap: wrap;
 	}
-
-	.done :global(svg) {
-		color: var(--signal);
-	}
-
-	.steps > .plate,
-	.body > .plate {
-		justify-self: start;
-	}
-
 	footer {
-		display: flex;
-		align-items: center;
 		justify-content: flex-end;
-		gap: 8px;
-		padding: 12px 20px;
-		border-top: var(--hairline) solid var(--rule);
 	}
-
-	footer .ghost.danger {
-		margin-right: auto;
+	.custom {
+		gap: 24px;
+		margin-top: 4px;
 	}
-
-	.ask {
-		margin-right: auto;
-		font-size: var(--fs-body);
-		color: var(--ash);
+	.custom label {
+		gap: 12px;
 	}
-
-	.danger {
-		--line: color-mix(in srgb, var(--alert) 45%, transparent);
-		color: var(--alert);
+	.custom input {
+		appearance: textfield;
+		width: 40px;
+		height: 38px;
+		text-align: center;
+		background: var(--panel);
+		clip-path: var(--cut-right);
+		border: none;
+		outline: 0;
+		color: var(--bone);
+	}
+	.custom input:focus {
+		box-shadow: inset 2px 0 var(--signal);
+	}
+	.custom input::-webkit-inner-spin-button,
+	.custom input::-webkit-outer-spin-button {
+		appearance: none;
+	}
+	@media (max-width: 480px) {
+		dialog.device-dialog {
+			padding: 16px;
+		}
+		.options {
+			gap: 0;
+		}
 	}
 </style>
