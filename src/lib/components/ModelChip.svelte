@@ -12,7 +12,7 @@
 	let picker = $state<HTMLDivElement>();
 	let trigger = $state<HTMLButtonElement>();
 
-	const model = $derived(models.inUse);
+	const model = $derived(models.inUse && describe(models.inUse).ready ? models.inUse : null);
 	const load = $derived(tiles.model?.state);
 	const onDisk = $derived(models.list.filter((m) => describe(m).ready));
 	// repo:quant, the quant is what tells two downloads of a model apart
@@ -61,33 +61,36 @@
 	}
 </script>
 
-{#if model}
-	<div
-		class="picker"
-		bind:this={picker}
-		onfocusout={(e) => {
-			if (!e.currentTarget.contains(e.relatedTarget as Node)) open = false;
-		}}
+<div
+	class="picker"
+	bind:this={picker}
+	onfocusout={(e) => {
+		if (!e.currentTarget.contains(e.relatedTarget as Node)) open = false;
+	}}
+>
+	<button
+		type="button"
+		class="chip"
+		bind:this={trigger}
+		aria-haspopup={onDisk.length ? 'listbox' : undefined}
+		aria-label={model ? model.label : 'Select a model'}
+		aria-expanded={open}
+		title={model && load === 'loaded' ? `${model.label} is loaded` : model?.label}
+		{disabled}
+		onclick={() => (open = !open)}
+		onkeydown={navigate}
 	>
-		<button
-			type="button"
-			class="chip"
-			bind:this={trigger}
-			aria-haspopup="listbox"
-			aria-expanded={open}
-			title={load === 'loaded' ? `${model.label} is loaded` : model.label}
-			{disabled}
-			onclick={() => (open = !open)}
-			onkeydown={navigate}
-		>
-			{#if load === 'loading'}<span class="spin"></span>{:else}<Icon name="chip" />{/if}
-			<span>{model.label}</span>
-			<span class="muted mono-label">{load === 'loading' ? 'Loading…' : quant(model.model)}</span>
-			<Icon name="chevron" />
-		</button>
+		{#if load === 'loading'}<span class="spin"></span>{:else}<Icon name="chip" />{/if}
+		<span>{model?.label ?? 'Select a model'}</span>
+		{#if model}
+			<span class="muted mono-label">{load === 'loading' ? 'Loading…' : quant(model.model)}</span
+			>{/if}
+		<Icon name="chevron" />
+	</button>
 
-		{#if open}
-			<div class="menu chat-popover">
+	{#if open}
+		<div class="menu chat-popover">
+			{#if onDisk.length}
 				<ul role="listbox" aria-label="Models on this computer">
 					{#each onDisk as m (m.id)}
 						<li role="option" aria-selected={m === model}>
@@ -105,18 +108,21 @@
 						</li>
 					{/each}
 				</ul>
-				<a href="/models" class="more" onkeydown={navigate} onclick={() => (open = false)}
-					>All models</a
-				>
-			</div>
-		{/if}
-	</div>
-{/if}
+			{:else}
+				<p class="muted">No models downloaded</p>
+			{/if}
+			<a href="/models" class="more" onkeydown={navigate} onclick={() => (open = false)}
+				>{#if onDisk.length}All models{:else}Browse models <Icon name="forward" />{/if}</a
+			>
+		</div>
+	{/if}
+</div>
 
 <style>
 	.picker {
 		position: relative;
 		min-width: 0;
+		max-width: 204px;
 	}
 
 	.chip {
@@ -149,6 +155,9 @@
 		rotate: 0deg;
 	}
 
+	.chip .mono-label {
+		flex: none;
+	}
 	.chip span:not(.spin) {
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -164,7 +173,15 @@
 		background-color: var(--lift);
 	}
 
-	@media (max-width: 380px) {
+	@container (width < 300px) {
+		.chip :global(svg:first-child) {
+			display: none;
+		}
+		.chip :global(svg:last-child) {
+			margin-left: 0;
+		}
+	}
+	@container (width < 420px) {
 		.chip {
 			padding-inline: var(--space-4);
 		}
@@ -178,7 +195,7 @@
 		right: 0;
 		bottom: calc(100% + 8px);
 		z-index: 10;
-		width: min(264px, calc(100vw - 100px));
+		width: min(264px, calc(100cqi - 48px));
 		max-height: min(45vh, 360px);
 		overflow-y: auto;
 		display: grid;
@@ -221,7 +238,22 @@
 		color: var(--bone);
 	}
 
+	.menu p {
+		padding: var(--space-12);
+	}
+	.menu:has(p) {
+		width: min(227px, calc(100cqi - 48px));
+		gap: 0;
+		padding: 7px;
+	}
+	.menu:has(p) .more {
+		color: var(--bone);
+		padding-block: var(--space-8);
+	}
 	.more {
+		display: flex;
+		align-items: center;
+		gap: var(--space-12);
 		padding: var(--space-12);
 		border-top: var(--hairline) solid var(--rule);
 		color: var(--slate);

@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{AppHandle, Listener, Manager};
@@ -15,12 +16,18 @@ const INHIBIT: &str = "systemd-inhibit";
 
 // systemd-inhibit process for Keep Awake
 #[derive(Default)]
-struct Awake(Mutex<Option<Child>>);
+struct Awake(Mutex<Option<Session>>);
+
+struct Session {
+    child: Child,
+    until: Option<u64>,
+}
 
 #[derive(Serialize)]
 pub struct Controls {
     // None if systemd-inhibit is missing
     awake: Option<bool>,
+    until: Option<u64>,
     login: bool,
 }
 
@@ -49,31 +56,57 @@ fn end_dead_share(app: &AppHandle) {
 
 #[tauri::command]
 pub fn controls(app: AppHandle) -> Controls {
+    let mut session = held(&app);
+    if session
+        .as_mut()
+        .is_some_and(|s| matches!(s.child.try_wait(), Ok(Some(_))))
+    {
+        *session = None;
+    }
     Controls {
-        awake: can_inhibit().then(|| held(&app).is_some()),
+        awake: can_inhibit().then(|| session.is_some()),
+        until: session.as_ref().and_then(|s| s.until),
         login: login::enabled(&app),
     }
 }
 
 // returns the new state
 #[tauri::command]
-pub fn keep_awake(app: AppHandle, on: bool) -> bool {
+pub fn keep_awake(app: AppHandle, on: bool, seconds: Option<u32>) -> Result<bool, String> {
     let mut held = held(&app);
-    if !on {
-        if let Some(mut child) = held.take() {
-            drop(child.stdin.take());
-            // collect the finished child
-            std::thread::spawn(move || child.wait());
-        }
-        return false;
+    let next = if on {
+        let child = inhibit(seconds).map_err(|err| err.to_string())?;
+        let until = seconds.map(|s| {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default();
+            now.as_millis() as u64 + u64::from(s) * 1000
+        });
+        Some(Session { child, until })
+    } else {
+        None
+    };
+    if let Some(Session { mut child, .. }) = std::mem::replace(&mut *held, next) {
+        drop(child.stdin.take());
+        std::thread::spawn(move || child.wait());
     }
-    if held.is_none() {
-        match inhibit() {
-            Ok(child) => *held = Some(child),
-            Err(err) => eprintln!("[controls] couldn't keep the computer awake: {err}"),
-        }
+    Ok(held.is_some())
+}
+
+#[tauri::command]
+pub async fn reveal_path(path: String) -> Result<(), String> {
+    let dir = Path::new(&path);
+    if !dir.is_absolute() || !dir.is_dir() {
+        return Err("The data folder is unavailable".into());
     }
-    held.is_some()
+    let status = Command::new("xdg-open")
+        .arg(dir)
+        .status()
+        .map_err(|err| err.to_string())?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| "Couldn’t open the data folder".into())
 }
 
 // returns the new state
@@ -91,7 +124,7 @@ pub fn quit_app(app: AppHandle) {
     daemon::quit(&app);
 }
 
-fn held(app: &AppHandle) -> MutexGuard<'_, Option<Child>> {
+fn held(app: &AppHandle) -> MutexGuard<'_, Option<Session>> {
     app.state::<Awake>()
         .inner()
         .0
@@ -106,14 +139,19 @@ fn can_inhibit() -> bool {
 }
 
 // the lock is held until cat's stdin closes
-fn inhibit() -> std::io::Result<Child> {
-    Command::new(INHIBIT)
-        .args([
-            "--what=sleep:idle",
-            "--who=Tiles",
-            "--why=Keeping your model reachable",
-            "cat",
-        ])
+fn inhibit(seconds: Option<u32>) -> std::io::Result<Child> {
+    let mut command = Command::new(INHIBIT);
+    command.args([
+        "--what=sleep:idle",
+        "--who=Tiles",
+        "--why=Keeping your model reachable",
+    ]);
+    // the timer keeps running when the window closes to the tray
+    if let Some(seconds) = seconds {
+        command.arg("timeout").arg(seconds.max(1).to_string());
+    }
+    command
+        .arg("cat")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .spawn()

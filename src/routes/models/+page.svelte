@@ -124,7 +124,8 @@
 				>
 					<div class="info">
 						<h2>
-							{model.label}{#if model.default}<span class="mono-label">Default</span>{/if}
+							{model.label}{#if model.default && info.ready}<span class="mono-label">Default</span
+								>{/if}
 						</h2>
 						{#if info.size}
 							<span class="mono-label muted"
@@ -140,7 +141,7 @@
 						{#if live}
 							<span class="chip mono-label"><span class="live-dot"></span>In use</span>
 						{/if}
-						<div class="buttons">
+						<div class="buttons" class:transfer={paused || download?.state === 'downloading'}>
 							{#if picked && info.ready && tiles.server === 'starting'}
 								<button class="plate" disabled><span class="spin"></span>Starting…</button>
 							{:else if live}
@@ -157,12 +158,12 @@
 							{:else if isListed(model) && running(model.download)}
 								{#if model.download.state === 'downloading'}
 									<button
-										class="icon-button muted"
+										class="plate"
 										title="Pause download"
 										aria-label="Pause {model.label} download"
-										onclick={() => act(models.pause(model.model))}><Icon name="pause" /></button
+										onclick={() => act(models.pause(model.model))}
+										><Icon name="pause" />Pause</button
 									>
-									<span class="divider"></span>
 								{/if}
 							{:else if low || error}
 								<button
@@ -187,7 +188,6 @@
 									disabled={(info.blocked && !required) || !!checking || !!models.active}
 									onclick={() => downloadModel(model)}><Icon name="play" />Resume</button
 								>
-								<span class="divider"></span>
 							{:else}
 								<button
 									class="plate ghost download"
@@ -368,6 +368,12 @@
 		display: flex;
 		gap: var(--space-8);
 		align-items: center;
+	}
+	.buttons.transfer {
+		gap: var(--space-16);
+	}
+	.transfer .delete {
+		width: 16px;
 	}
 	.divider {
 		height: 12px;

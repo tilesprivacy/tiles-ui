@@ -1,12 +1,14 @@
 <script module lang="ts">
-	// the popup and settings share one browser sign-in
+	// keep sign-in alive while switching settings pages
 	let signIn = $state<AbortController | null>(null);
 	let error = $state('');
 </script>
 
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
-	import { ApiError } from '#lib/api.ts';
+	import { invoke } from '@tauri-apps/api/core';
+	import { desktop } from '#lib/desktop.ts';
+	import { api, ApiError } from '#lib/api.ts';
 	import { licenseStatus } from '#lib/license.ts';
 	import Icon from './Icon.svelte';
 	import Info from './Info.svelte';
@@ -33,10 +35,35 @@
 	const account = $derived(tiles.account);
 	const initial = $derived(account?.nickname.charAt(0).toUpperCase() ?? '?');
 
+	let copied = $state('');
+	$effect(() => {
+		if (!copied) return;
+		const timer = setTimeout(() => (copied = ''), 2500);
+		return () => clearTimeout(timer);
+	});
+
+	async function dataPath() {
+		try {
+			return (await api<{ path: string }>('config/data/path')).path;
+		} catch (err) {
+			if (desktop()?.titlebar?.lights && err instanceof ApiError && err.status === 404)
+				return invoke<string>('data_dir');
+			throw err;
+		}
+	}
+
+	async function reveal(path: string) {
+		try {
+			await invoke('reveal_path', { path });
+		} catch {
+			toasts.show('Couldn’t open the data folder.');
+		}
+	}
+
 	async function copy(id: string) {
 		try {
 			await navigator.clipboard.writeText(id);
-			toasts.show('Account ID copied');
+			copied = id;
 		} catch {
 			toasts.show('Select the account ID to copy it manually.');
 		}
@@ -91,7 +118,9 @@
 					onfocus={(e) => e.currentTarget.select()}
 				/>
 				<button class="copy" aria-label="Copy {label} account ID" onclick={() => copy(id)}
-					><Icon name="copy" /></button
+					>{#if copied === id}<Icon name="check" /><span role="status">Copied</span>{:else}<Icon
+							name="copy"
+						/>{/if}</button
 				>
 			</div>
 		</div>
@@ -130,7 +159,7 @@
 	</div>
 {/snippet}
 
-{#if children && account}
+{#if (children || onpage) && account}
 	<div class="inline">
 		<section>
 			<h2 class="mono-label muted">Tiles Account <Info text={accountInfo.tiles} /></h2>
@@ -143,7 +172,11 @@
 {#snippet settings()}
 	{#if onpage}
 		<section>
-			<h2 class="mono-label muted">Atmosphere Account <Info text={accountInfo.atmosphere} /></h2>
+			<h2 class="mono-label muted">
+				Atmosphere Account <Info
+					text="You need a connected AT Protocol account to share private or public chat links."
+				/>
+			</h2>
 			{#if tiles.atproto}
 				{@render identity('@' + tiles.atproto.handle, tiles.atproto.did, 'Atmosphere')}
 				<dialog
@@ -154,8 +187,8 @@
 				>
 					<h3 id="sign-out-title">Sign out of Atmosphere?</h3>
 					<p id="sign-out-details">
-						Your Tiles account and local chats will stay on this device. You’ll need to reconnect to
-						share a chat.
+						You’ll need to reconnect to share private or public links. Your Tiles account and chats
+						will still be available.
 					</p>
 					<div>
 						<button class="plate ghost" onclick={() => confirmSignOut?.close()}>Cancel</button>
@@ -167,6 +200,23 @@
 					<span class="spin"></span>
 					{tiles.authorizing ? 'Waiting for your browser…' : 'Getting the sign-in page ready…'}
 					<button class="plate" onclick={() => signIn?.abort()}>Cancel</button>
+				</div>
+			{:else if editing && error}
+				<div class="card" role="alert">
+					<b class="error">Couldn’t connect to Atmosphere</b>
+					<div class="connect">
+						<p class="muted">Check your internet connection and try again.</p>
+						<button
+							class="plate"
+							onclick={async () => {
+								error = '';
+								await tick();
+								field?.focus();
+							}}
+						>
+							<Icon name="reset" />Try again
+						</button>
+					</div>
 				</div>
 			{:else if editing}
 				<form
@@ -187,12 +237,6 @@
 						spellcheck="false"
 						autocapitalize="off"
 					/>
-					{#if error}
-						<div role="alert">
-							<b class="error">Couldn’t connect to Atmosphere</b>
-							<p class="muted">Check your handle and internet connection, then try again.</p>
-						</div>
-					{/if}
 					<div class="buttons">
 						<button
 							class="plate ghost"
@@ -202,16 +246,14 @@
 								error = '';
 							}}>Cancel</button
 						>
-						<button class="plate primary" disabled={!handle.trim()}
-							>{error ? 'Try again' : 'Connect'}</button
-						>
+						<button class="plate primary" disabled={!handle.trim()}>Connect</button>
 					</div>
 				</form>
 			{:else}
 				<div class="card">
 					<b>Not connected</b>
 					<div class="connect">
-						<p class="muted">Connect your Atmosphere account to publish and share chats.</p>
+						<p class="muted">Connect to share private or public chat links.</p>
 						<button
 							class="plate"
 							onclick={async () => {
@@ -284,13 +326,33 @@
 				</section>
 			{/await}
 		{/key}
-		<footer>{@render children?.()}</footer>
+		<section>
+			<h2 class="mono-label muted">Local data folder</h2>
+			{#await dataPath()}
+				<p class="card muted">Locating data folder…</p>
+			{:then path}
+				<div class="card folder">
+					<span title={path}>{path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, '~')}</span>
+					{#if desktop()}
+						<button
+							class="icon-button"
+							aria-label="Open local data folder"
+							onclick={() => reveal(path)}
+						>
+							<Icon name="externalLink" />
+						</button>
+					{/if}
+				</div>
+			{:catch}
+				<p class="card muted">Couldn’t locate the data folder.</p>
+			{/await}
+		</section>
 	{:else}
 		{@render children?.()}
 	{/if}
 {/snippet}
 
-{#if !children && account}
+{#if !children && !onpage && account}
 	<div class="account-trigger">
 		<button class="cell badge" onclick={onaccount} aria-label="Account settings">{initial}</button>
 		<span class="control-tip right" aria-hidden="true">Account</span>
@@ -408,7 +470,6 @@
 	h2,
 	.identity,
 	.identifier,
-	footer,
 	.pending,
 	.connect,
 	.buttons {
@@ -417,7 +478,9 @@
 		gap: var(--space-8);
 	}
 	.copy {
-		display: grid;
+		display: flex;
+		gap: var(--space-4);
+		font-size: var(--fs-label);
 		place-items: center;
 		color: var(--slate);
 		flex: none;
@@ -457,8 +520,7 @@
 		field-sizing: content;
 		text-overflow: ellipsis;
 	}
-	.connect,
-	footer {
+	.connect {
 		justify-content: space-between;
 	}
 	.connect p {
@@ -470,7 +532,6 @@
 		border: 0;
 	}
 	.connect,
-	footer,
 	.pending,
 	.buttons {
 		flex-wrap: wrap;
@@ -488,8 +549,14 @@
 		min-width: 0;
 		background: var(--steel);
 	}
-	footer {
-		padding-bottom: var(--space-24);
+	.folder {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 60px;
+		font: 500 var(--fs-label)/var(--lh-label) var(--font-mono);
+		overflow-wrap: anywhere;
+		user-select: text;
 	}
 	@media (max-width: 480px) {
 		.connect {

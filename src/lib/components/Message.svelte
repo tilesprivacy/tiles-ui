@@ -170,7 +170,7 @@
 		max-width: min(100%, var(--thread) * 528 / 720);
 		min-width: 0;
 		padding: var(--space-16) var(--space-24);
-		clip-path: var(--cut-left);
+		clip-path: var(--cut-right);
 		text-align: left;
 		overflow-wrap: anywhere;
 		background-color: var(--steel);

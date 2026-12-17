@@ -58,6 +58,7 @@ fn main() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         controls::controls,
         controls::keep_awake,
+        controls::reveal_path,
         controls::start_at_login,
         controls::quit_app,
         menubar::daemon::daemon_health,

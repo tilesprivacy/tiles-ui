@@ -36,7 +36,7 @@
 	});
 
 	async function copy(kind: Kind) {
-		if (!id || (kind === 'Public' && !tiles.atproto) || busy || pending) return;
+		if (!id || !tiles.atproto || busy || pending) return;
 		errors[kind] = '';
 		copied = null;
 		pending = kind;
@@ -69,7 +69,7 @@
 			} catch (err) {
 				if (err instanceof ApiError && err.status === 403) {
 					await tiles.loadAtproto();
-					errors[kind] = 'This version of Tiles needs an Atmosphere connection to share.';
+					errors[kind] = 'Reconnect Atmosphere to share this chat.';
 				} else {
 					errors[kind] =
 						kind === 'Private'
@@ -102,57 +102,59 @@
 	</button>
 	{#if !open}<span class="control-tip end" aria-hidden="true">Share link</span>{/if}
 	{#if open}
-		<div id="share-options" class="panel chat-popover" role="group" aria-label="Share links">
-			{#if !id}
+		<div
+			id="share-options"
+			class="panel chat-popover"
+			class:disconnected={!tiles.atproto}
+			role="group"
+			aria-label="Share links"
+		>
+			{#if !tiles.atproto}
+				<div>
+					<h2>Share this chat</h2>
+					<p class="muted">
+						Connect your Atmosphere (AT Protocol) account to share private or public links.
+					</p>
+				</div>
+				<button
+					class="plate"
+					onclick={() => {
+						open = false;
+						onaccount?.();
+					}}>Go to Accounts</button
+				>
+			{:else if !id}
 				<p>Send a message to share this chat.</p>
 			{:else if busy}
 				<p>Wait for the reply to finish before sharing this chat.</p>
 			{:else}
 				{#each kinds as kind (kind)}
-					{@const connect = kind === 'Public' && !tiles.atproto}
 					<section>
 						<div>
-							<h2>{kind} link</h2>
+							<h2>{kind === 'Private' ? 'Share privately' : 'Share publicly'}</h2>
 							<p class="muted">
 								{kind === 'Private'
-									? 'Encrypted. Anyone with the link can read it.'
-									: connect
-										? 'Connect Atmosphere to publish this chat on your profile.'
-										: 'Anyone can read it on your Atmosphere profile.'}
+									? 'The chat is encrypted. Anyone with the link can decrypt and read it.'
+									: 'Anyone can read the chat, even if you haven’t sent them the link.'}
 							</p>
-							{#if copied === kind}
-								<p class="success" role="status">
-									{kind === 'Private'
-										? 'Private link copied to clipboard.'
-										: 'Public link published and copied to clipboard.'}
-								</p>
-							{:else if errors[kind]}
-								<p class="error" role="alert">{errors[kind]}</p>
-							{/if}
+							{#if errors[kind]}<p class="error" role="alert">{errors[kind]}</p>{/if}
 						</div>
-						{#if connect}
-							<button
-								class="plate"
-								onclick={() => {
-									open = false;
-									onaccount?.();
-								}}><Icon name="device" />Connect</button
-							>
-						{:else}
-							<button class="plate" onclick={() => copy(kind)} disabled={!!pending}>
-								{#if pending === kind}<span class="spin"></span>Creating…
-								{:else if copied === kind}<Icon name="check" />Copied
-								{:else if errors[kind]}<Icon name="reset" />Try again
-								{:else}<Icon name="copy" />{kind === 'Private'
-										? 'Copy link'
-										: 'Publish & copy'}{/if}
-							</button>
-						{/if}
+						<button
+							class="plate"
+							aria-live="polite"
+							onclick={() => copy(kind)}
+							disabled={!!pending}
+						>
+							{#if pending === kind}<span class="spin"></span>Creating…
+							{:else if copied === kind}<Icon name="check" />Copied
+							{:else if errors[kind]}<Icon name="reset" />Try again
+							{:else}<Icon name="copy" />Copy link{/if}
+						</button>
 					</section>
 				{/each}
 				<p class="muted note">
-					Each copy creates a new link to the chat as it is now. Later messages won’t appear in
-					links you’ve already shared.
+					Both options publish a snapshot to your AT Protocol PDS in the Atmosphere. Future messages
+					aren’t included.
 				</p>
 			{/if}
 		</div>
@@ -192,9 +194,20 @@
 		align-items: center;
 		gap: var(--space-12);
 	}
-	.success {
+	.disconnected {
+		width: min(360px, calc(100vw - 32px));
+	}
+	.disconnected button {
+		justify-self: start;
+	}
+	.panel .plate {
+		background: var(--lift);
+	}
+	.panel .plate:hover {
+		background: var(--edge);
+	}
+	.error {
 		font-size: var(--fs-body);
-		color: var(--success);
 	}
 	.note {
 		margin: 0;

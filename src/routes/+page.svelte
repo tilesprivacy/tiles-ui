@@ -29,11 +29,14 @@
 		display: grid;
 		grid-template-columns: minmax(0, var(--thread));
 		place-content: safe center;
-		gap: var(--space-24);
-		padding: 0 var(--gutter) calc(var(--header) + 14px);
+		gap: 18px;
+		padding: 0 var(--gutter) var(--space-32);
 		overflow-y: auto;
 	}
 
+	section:has(:global(.no-model)) {
+		padding-bottom: 0;
+	}
 	h1 {
 		font: 400 clamp(36px, 8vw, 48px)/1.5 var(--font-ui);
 		letter-spacing: -0.06em;

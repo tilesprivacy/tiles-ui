@@ -1,3 +1,5 @@
+import paste from './assets/icons/paste.svg?no-inline';
+import edit from './assets/icons/edit.svg?no-inline';
 import share from './assets/icons/share.svg?no-inline';
 import restore from './assets/icons/restore.svg?no-inline';
 import maximize from './assets/icons/maximize.svg?no-inline';
@@ -40,6 +42,8 @@ import globe from './assets/icons/globe.svg?no-inline';
 
 // exported icons have their own viewBox
 export const icons = {
+	paste: { src: paste },
+	edit: { src: edit },
 	heart: { src: heart },
 	key: { src: key },
 	globe: { src: globe },

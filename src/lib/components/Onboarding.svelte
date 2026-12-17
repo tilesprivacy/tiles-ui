@@ -137,7 +137,9 @@
 
 <main>
 	<div class="stage">
-		<Logo />
+		<div class="brand">
+			<Logo />{#if step === 4 || (step === 3 && engine.apple)}Tiles{/if}
+		</div>
 		<div class="steps mono-label muted" aria-live="polite">
 			{#each [1, 2, 3, 4] as n (n)}<i class:on={n <= step}></i>{/each}
 			<span>Step {step} of 4</span>
@@ -174,14 +176,13 @@
 							{#if busy}<span class="spin"></span>{:else}<Icon name="user" />{/if}
 							Create a local account
 						</button>
-						<p class="mono-label muted">Local-only identity · No cloud sign-up</p>
 					</form>
 				{:else if step === 2}
 					<header>
 						<h1>Connect your Atmosphere account</h1>
 						<p>
-							Sign in with your Bluesky or AT Protocol handle to share chats later. You can do this
-							any time.
+							Connect your Bluesky or AT Protocol account to share private or public chat links. You
+							can also connect later in Settings.
 						</p>
 					</header>
 					<form
@@ -393,6 +394,11 @@
 </main>
 
 <style>
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+	}
 	main {
 		height: 100%;
 		display: grid;
@@ -404,6 +410,7 @@
 
 	.stage {
 		width: min(440px, 100%);
+		min-height: min(488px, calc(100dvh - var(--titlebar, 0px) - 48px));
 		margin: 0 auto;
 		overflow-wrap: anywhere;
 	}

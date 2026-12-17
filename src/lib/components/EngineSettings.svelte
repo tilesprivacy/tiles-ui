@@ -188,13 +188,13 @@
 						</p>
 					</div>
 				{:else if own?.state === 'downloading' || own?.state === 'paused'}
-					<div class="actions">
+					<div class="actions transfer">
 						{#if own.state === 'downloading'}
 							<button
-								class="icon-button muted"
+								class="plate"
 								title="Pause download"
 								aria-label="Pause {choice.label} download"
-								onclick={() => act(() => engine.pause())}><Icon name="pause" /></button
+								onclick={() => act(() => engine.pause())}><Icon name="pause" />Pause</button
 							>
 						{:else}
 							<button
@@ -206,7 +206,6 @@
 						{/if}
 						<!-- the current daemon's discard also deletes the installed engine -->
 						{#if !status.installed}
-							<span class="divider"></span>
 							<button
 								class="icon-button delete muted"
 								aria-label="Discard {choice.label} download"
@@ -343,10 +342,11 @@
 		justify-content: flex-end;
 		margin-left: auto;
 	}
-	.divider {
-		height: 12px;
-		width: 1px;
-		background: var(--slate);
+	.transfer {
+		align-self: flex-end;
+	}
+	.transfer .delete {
+		width: 16px;
 	}
 	.chip {
 		border: 0;
