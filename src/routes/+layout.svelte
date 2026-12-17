@@ -141,7 +141,7 @@
 		// dialogs and popovers handle escape first
 		if (e.key === 'Escape' && !document.querySelector('dialog:modal, :popover-open')) {
 			if (searching) searching = false;
-			else if (settingsOpen) settingsOpen = false;
+			else if (settingsOpen) settingsDialog?.back();
 			else if (mobile.current && menuOpen) menuOpen = false;
 			else return;
 			e.preventDefault();

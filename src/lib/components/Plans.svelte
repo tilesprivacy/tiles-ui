@@ -1,0 +1,177 @@
+<script lang="ts">
+	import { licensePlans } from '#lib/license.ts';
+	import Icon from './Icon.svelte';
+
+	let { onlicense }: { onlicense: () => void } = $props();
+	let catalog = $state(licensePlans());
+</script>
+
+{#snippet retry(message: string)}
+	<div class="row muted" role="status">
+		{message}
+		<button class="plate" onclick={() => (catalog = licensePlans())}>Try again</button>
+	</div>
+{/snippet}
+
+<h3 tabindex="-1">
+	<Icon name="heart" />
+	{#await catalog}Plans{:then data}{data.title}{:catch}Plans{/await}
+</h3>
+{#await catalog}
+	<p role="status">Loading plans…</p>
+{:then data}
+	<p class="muted">{data.description}</p>
+	{#if data.offline}
+		{@render retry('Offline. Showing saved plans.')}
+	{/if}
+	<div class="cards">
+		{#each data.plans as plan}
+			{@const current = plan.id === 'free'}
+			{@const href = data.offline ? undefined : plan.url}
+			<article class:current>
+				<div>
+					<h4>
+						<Icon name={current ? 'chip' : plan.id === 'plus' ? 'device' : 'globe'} />
+						{plan.name}
+					</h4>
+					<p class="muted">{plan.tagline}</p>
+				</div>
+				{#if plan.price}
+					<div class="price">{plan.price}<span class="muted">{plan.cadence ?? ''}</span></div>
+				{/if}
+				{#if current}
+					<div class="plate"><Icon name="check" />{plan.ctaLabel}</div>
+				{:else if href}
+					<a class="plate primary" {href} target="_blank" rel="noreferrer">
+						{plan.ctaLabel}<Icon name="externalLink" />
+					</a>
+				{:else}
+					<button class="plate primary" disabled>{plan.ctaLabel}<Icon name="externalLink" /></button
+					>
+				{/if}
+				<h5 class="mono-label">{plan.featuresIntro ?? 'Included in ' + plan.name}</h5>
+				<ul class="muted">
+					{#each plan.features as feature}
+						<li><Icon name="check" size={12} />{feature}</li>
+					{/each}
+				</ul>
+			</article>
+		{/each}
+	</div>
+{:catch}
+	{@render retry('Couldn’t load plans.')}
+{/await}
+<footer class="row">
+	<span><Icon name="key" />Already have a license key?</span>
+	<button class="plate" onclick={onlicense}>Enter license key</button>
+</footer>
+
+<style>
+	h3,
+	h4,
+	.row,
+	footer span,
+	li,
+	.price {
+		display: flex;
+		align-items: center;
+		gap: var(--space-8);
+	}
+	h3,
+	h4 {
+		font-weight: 600;
+		margin-bottom: var(--space-8);
+	}
+	h3 :global(svg),
+	article:not(.current) h4 :global(svg) {
+		color: var(--signal);
+	}
+	h3 {
+		font-size: var(--fs-read);
+	}
+	h4 {
+		font-size: 16px;
+		line-height: 24px;
+	}
+	.row,
+	.cards {
+		margin-top: var(--space-24);
+	}
+	.row {
+		justify-content: space-between;
+		flex-wrap: wrap;
+	}
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 236px), 1fr));
+		gap: var(--space-16);
+	}
+	article {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-16);
+		background: var(--steel);
+		clip-path: var(--cut-right);
+		padding: var(--space-24) var(--space-16);
+		min-height: 472px;
+		overflow-wrap: anywhere;
+	}
+	.price {
+		align-items: baseline;
+		gap: var(--space-4);
+		font: 400 28px/36px var(--font-ui);
+	}
+	.price span {
+		font: 400 var(--fs-read)/var(--lh-read) var(--font-ui);
+	}
+	article .plate {
+		background: var(--lift);
+		gap: var(--space-8);
+		text-decoration: none;
+		white-space: normal;
+	}
+	.current .plate {
+		color: var(--slate);
+		background: var(--void);
+		cursor: default;
+	}
+	a.plate:hover {
+		background: var(--edge);
+	}
+	h5 {
+		margin-top: var(--space-8);
+	}
+	ul {
+		display: grid;
+		gap: var(--space-12);
+		margin-top: -4px;
+	}
+	li {
+		align-items: flex-start;
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
+	}
+	li :global(svg) {
+		flex: none;
+		margin-top: 4px;
+	}
+	footer {
+		padding-top: var(--space-16);
+		border-top: 1px solid var(--rule);
+	}
+	footer span {
+		gap: var(--space-12);
+	}
+	footer :global(svg),
+	.current h4 :global(svg) {
+		color: var(--slate);
+	}
+	footer .plate {
+		padding-inline: var(--space-16);
+	}
+	@media (max-width: 767px) {
+		article {
+			min-height: auto;
+		}
+	}
+</style>

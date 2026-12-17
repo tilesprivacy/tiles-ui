@@ -6,6 +6,8 @@
 
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
+	import { ApiError } from '#lib/api.ts';
+	import { licenseStatus } from '#lib/license.ts';
 	import Icon from './Icon.svelte';
 	import Info from './Info.svelte';
 	import { toasts } from '#lib/state/toasts.svelte.ts';
@@ -14,14 +16,15 @@
 	import { accountInfo } from '#panel/lib/accounts.ts';
 
 	let {
-		inline = false,
+		onpage,
 		children,
 		onaccount
 	}: {
-		inline?: boolean;
+		onpage?: (page: 'Plans' | 'License') => void;
 		children?: Snippet;
 		onaccount?: () => void;
 	} = $props();
+	let retry = $state(0);
 	let handle = $state('');
 	let editing = $state(false);
 	let confirmSignOut = $state<HTMLDialogElement>();
@@ -94,7 +97,7 @@
 		</div>
 		{#if label === 'Atmosphere'}
 			<button
-				class="plate"
+				class="plate primary"
 				disabled={signingOut}
 				aria-label="Sign out of Atmosphere"
 				onclick={(e) => {
@@ -106,12 +109,39 @@
 	</div>
 {/snippet}
 
-{#snippet accounts()}
-	{#if account}
+{#snippet plan(
+	kind: 'free' | 'active' | 'error',
+	title: string,
+	detail: string,
+	action?: string,
+	click?: () => void
+)}
+	<div class="plan" class:compact={kind === 'free' || (kind === 'error' && !action)}>
+		{#if kind !== 'error'}<Icon name="heart" />{/if}
+		<div class="details">
+			<b>{title}</b>
+			<p class="muted">{detail}</p>
+		</div>
+		{#if action}
+			<button class="plate" class:mono-label={kind === 'free'} onclick={click}>{action}</button>
+		{:else if kind === 'active'}
+			<span class="mono-label muted">Active</span>
+		{/if}
+	</div>
+{/snippet}
+
+{#if children && account}
+	<div class="inline">
 		<section>
 			<h2 class="mono-label muted">Tiles Account <Info text={accountInfo.tiles} /></h2>
 			{@render identity(account.nickname, account.id, 'Tiles')}
 		</section>
+		{@render settings()}
+	</div>
+{/if}
+
+{#snippet settings()}
+	{#if onpage}
 		<section>
 			<h2 class="mono-label muted">Atmosphere Account <Info text={accountInfo.atmosphere} /></h2>
 			{#if tiles.atproto}
@@ -146,10 +176,10 @@
 						connect();
 					}}
 				>
-					<label for={inline ? 'settings-handle' : 'popup-handle'}>Atmosphere handle</label>
+					<label for="settings-handle">Atmosphere handle</label>
 					<input
 						class="field mono"
-						id={inline ? 'settings-handle' : 'popup-handle'}
+						id="settings-handle"
 						bind:this={field}
 						bind:value={handle}
 						oninput={() => (error = '')}
@@ -196,15 +226,71 @@
 				</div>
 			{/if}
 		</section>
-		<footer>
-			{@render children?.()}
-		</footer>
+		{#key retry}
+			{#await licenseStatus()}
+				<p class="muted" role="status">Checking your plan…</p>
+			{:then status}
+				<section>
+					<h2 class="mono-label muted">{status === 'free' ? 'Upgrade Tiles' : 'Tiles plan'}</h2>
+					{#if status === 'free'}
+						{@render plan(
+							status,
+							'Early Supporter Plans',
+							'Get special pricing and support Tiles’ development.',
+							'View plans',
+							() => onpage('Plans')
+						)}
+					{:else if status === 'active'}
+						{@render plan(
+							status,
+							'Early Supporter',
+							'Your Tiles upgrade is active on this account.'
+						)}
+					{:else}
+						{@render plan(
+							'error',
+							'License revoked',
+							'This license is no longer active.',
+							'Enter license key',
+							() => onpage('License')
+						)}
+					{/if}
+				</section>
+				{#if status === 'free'}
+					<div class="upgrade">
+						<b>Activate Tiles Upgrade</b><button class="plate" onclick={() => onpage('License')}
+							>Enter license key</button
+						>
+					</div>
+				{/if}
+			{:catch err}
+				<section>
+					<h2 class="mono-label muted">Tiles plan</h2>
+					{#if err instanceof ApiError && err.status === 404 && err.reason !== 'device_unavailable'}
+						{@render plan(
+							'error',
+							'Update Tiles',
+							'This version of the daemon doesn’t support licensing.'
+						)}
+					{:else}
+						{@render plan(
+							'error',
+							'Couldn’t check your plan',
+							'Your license status is unavailable.',
+							'Try again',
+							() => retry++
+						)}
+					{/if}
+				</section>
+			{/await}
+		{/key}
+		<footer>{@render children?.()}</footer>
+	{:else}
+		{@render children?.()}
 	{/if}
 {/snippet}
 
-{#if inline}
-	<div class="inline">{@render accounts()}</div>
-{:else if account}
+{#if !children && account}
 	<div class="account-trigger">
 		<button class="cell badge" onclick={onaccount} aria-label="Account settings">{initial}</button>
 		<span class="control-tip right" aria-hidden="true">Account</span>
@@ -212,6 +298,58 @@
 {/if}
 
 <style>
+	.plan,
+	.upgrade {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--space-12);
+		padding: var(--space-16);
+	}
+	.plan {
+		background: var(--steel);
+		clip-path: var(--cut-right);
+	}
+	.plan .details {
+		flex-basis: 180px;
+	}
+	.plan p {
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
+	}
+	.plan button {
+		background: var(--lift);
+	}
+	.plan button:hover {
+		background: var(--edge);
+	}
+	.compact {
+		padding-block: var(--space-12);
+	}
+	.compact :global(svg) {
+		color: var(--signal);
+	}
+	.plan span {
+		display: flex;
+		align-items: center;
+		gap: var(--space-8);
+		padding: 4px 8px;
+		background: var(--void);
+	}
+	.plan span::before {
+		content: '';
+		width: 8px;
+		height: 8px;
+		background: var(--signal);
+	}
+	.upgrade {
+		justify-content: space-between;
+		padding-inline: 0;
+		border-bottom: 1px solid var(--rule);
+	}
+	.upgrade button {
+		padding: 12px 16px;
+	}
 	.account-trigger {
 		position: relative;
 		display: flex;
@@ -234,6 +372,7 @@
 	.badge:hover {
 		background: var(--lift);
 	}
+	.identity .cell,
 	.badge:active {
 		background: var(--lift);
 		color: var(--signal);
@@ -305,6 +444,7 @@
 		overflow-wrap: anywhere;
 	}
 	.identifier {
+		gap: var(--space-24);
 		margin-top: 2px;
 	}
 	.identifier input {
@@ -314,7 +454,7 @@
 		border: 0;
 		background: transparent;
 		min-width: 0;
-		flex: 1;
+		field-sizing: content;
 		text-overflow: ellipsis;
 	}
 	.connect,
@@ -349,11 +489,7 @@
 		background: var(--steel);
 	}
 	footer {
-		padding-top: var(--space-12);
-		box-shadow: inset 0 1px var(--rule);
-	}
-	.inline footer {
-		padding-block: var(--space-24);
+		padding-bottom: var(--space-24);
 	}
 	@media (max-width: 480px) {
 		.connect {
