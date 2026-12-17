@@ -146,15 +146,25 @@
 	click?: () => void
 )}
 	<div class="plan" class:compact={kind === 'free' || (kind === 'error' && !action)}>
-		{#if kind !== 'error'}<Icon name="heart" />{/if}
+		{#if kind === 'free'}<Icon name="heart" />{/if}
 		<div class="details">
-			<b>{title}</b>
+			<div class="plan-name">
+				<b>{title}</b>
+				{#if kind === 'active'}<span class="mono-label">Active</span>{/if}
+			</div>
 			<p class="muted">{detail}</p>
 		</div>
 		{#if action}
 			<button class="plate" class:mono-label={kind === 'free'} onclick={click}>{action}</button>
 		{:else if kind === 'active'}
-			<span class="mono-label muted">Active</span>
+			<a
+				class="plate"
+				href="https://polar.sh/tilesprivacy/portal/"
+				target="_blank"
+				rel="noreferrer"
+			>
+				Manage subscription<Icon name="externalLink" />
+			</a>
 		{/if}
 	</div>
 {/snippet}
@@ -283,11 +293,7 @@
 							() => onpage('Plans')
 						)}
 					{:else if status === 'active'}
-						{@render plan(
-							status,
-							'Early Supporter',
-							'Your Tiles upgrade is active on this account.'
-						)}
+						{@render plan(status, 'Tiles Plus', 'Activated with a license key.')}
 					{:else}
 						{@render plan(
 							'error',
@@ -379,10 +385,11 @@
 		font-size: var(--fs-body);
 		line-height: var(--lh-small);
 	}
-	.plan button {
+	.plan .plate {
 		background: var(--lift);
+		text-decoration: none;
 	}
-	.plan button:hover {
+	.plan .plate:hover {
 		background: var(--edge);
 	}
 	.compact {
@@ -391,18 +398,10 @@
 	.compact :global(svg) {
 		color: var(--signal);
 	}
-	.plan span {
-		display: flex;
-		align-items: center;
-		gap: var(--space-8);
-		padding: 4px 8px;
-		background: var(--void);
-	}
-	.plan span::before {
-		content: '';
-		width: 8px;
-		height: 8px;
-		background: var(--signal);
+	.plan-name span {
+		padding: 2px var(--space-8);
+		border: 1px solid currentColor;
+		color: var(--signal);
 	}
 	.upgrade {
 		justify-content: space-between;
@@ -468,6 +467,7 @@
 		gap: var(--space-8);
 	}
 	h2,
+	.plan-name,
 	.identity,
 	.identifier,
 	.pending,
