@@ -21,7 +21,7 @@
 </div>
 <div class="meta mono-label muted">
 	<span>{size(done)} / {size(total)}</span>
-	<span>
+	<span class:paused={download.state === 'paused'}>
 		{#if download.state === 'verifying'}
 			Checking…
 		{:else if download.state === 'paused'}
@@ -45,6 +45,10 @@
 		height: 100%;
 		background: var(--signal);
 		transition: width var(--dur-push) var(--ease-push);
+	}
+
+	.paused {
+		color: var(--signal);
 	}
 
 	.meta {

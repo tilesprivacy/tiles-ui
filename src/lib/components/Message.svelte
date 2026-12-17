@@ -337,9 +337,6 @@
 
 	.copy {
 		justify-self: start;
-		color: var(--slate);
-		opacity: 0;
-		transition: opacity var(--dur-state);
 	}
 
 	/* under a prompt it sits in the gap before the reply */
@@ -348,21 +345,17 @@
 		right: 0;
 		top: 100%;
 		height: var(--space-32);
-	}
-
-	.reply .copy {
-		opacity: 0.75;
+		opacity: 0;
+		transition: opacity var(--dur-state);
 	}
 
 	.ask:hover .copy,
-	.reply:hover .copy,
-	.copy:hover,
-	.copy:focus-visible {
+	.ask .copy:focus-visible {
 		opacity: 1;
 	}
 
 	@media (hover: none) {
-		.copy {
+		.ask .copy {
 			opacity: 1;
 		}
 	}

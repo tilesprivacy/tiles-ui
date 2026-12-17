@@ -7,13 +7,13 @@
 	import { keys, percent, size, timeLeft } from '#lib/format.ts';
 	import { models } from '#lib/state/models.svelte.ts';
 	import { sessions } from '#lib/state/sessions.svelte.ts';
-	import { settings } from '#lib/state/settings.svelte.ts';
 
 	let {
 		searching = false,
 		settingsOpen,
 		onsettings,
 		onaccount,
+		onchats,
 		onnavigate,
 		collapsed,
 		onsearch
@@ -22,6 +22,7 @@
 		settingsOpen: boolean;
 		onsettings: () => void;
 		onaccount: () => void;
+		onchats: (e: MouseEvent) => void;
 		onnavigate: () => void;
 		collapsed: boolean;
 		onsearch: () => void;
@@ -99,7 +100,7 @@
 	});
 </script>
 
-<nav aria-label="Tiles" class:collapsed>
+<nav aria-label="Tiles">
 	<div class="rail">
 		<div class="rail-item brand-wrap">
 			<a class="brand" href="/" onclick={onnavigate} aria-label="New chat"><Logo size={32} /></a>
@@ -124,10 +125,7 @@
 			<a
 				class="icon-button"
 				href={page.params.id ? page.url.pathname : '/'}
-				onclick={() => {
-					settings.sidebarOpen = true;
-					onnavigate();
-				}}
+				onclick={onchats}
 				aria-label="Chats"
 				aria-current={!modelsOpen && !settingsOpen ? 'page' : undefined}><Icon name="chat" /></a
 			>
@@ -162,7 +160,7 @@
 		</div>
 		<div class="foot"><Account {onaccount} /></div>
 	</div>
-	<div class="panel" inert={collapsed || settingsOpen}>
+	<div class="sidebar-panel" class:collapsed inert={collapsed || settingsOpen}>
 		<header>
 			<h2>Chats</h2>
 			<div class="control-wrap" bind:this={filterWrap}>
@@ -320,8 +318,8 @@
 	}
 	.brand-wrap {
 		width: 100%;
-		height: var(--header);
-		margin-bottom: -1px;
+		height: var(--rail);
+		margin-bottom: var(--space-4);
 	}
 	.brand {
 		flex: none;
@@ -339,21 +337,9 @@
 	.foot {
 		margin-top: auto;
 	}
-	.panel {
+	.sidebar-panel {
 		display: flex;
 		flex-direction: column;
-		flex: none;
-		width: var(--sidebar);
-		border-right: var(--hairline) solid var(--rule);
-		transition:
-			width var(--dur-push) var(--ease-push),
-			border-color var(--dur-push) var(--ease-push);
-	}
-	.collapsed .panel {
-		width: 0;
-		border-right-color: transparent;
-		overflow: clip;
-		pointer-events: none;
 	}
 	header {
 		display: flex;
@@ -363,7 +349,10 @@
 		height: var(--header);
 		padding-inline: var(--space-12);
 		border-bottom: var(--hairline) solid var(--rule);
-		min-width: var(--sidebar);
+	}
+	header,
+	.list {
+		min-width: calc(var(--sidebar) - var(--hairline));
 	}
 	h2 {
 		margin-right: auto;
@@ -413,7 +402,6 @@
 		place-items: center;
 		border-radius: 50%;
 		background: conic-gradient(var(--signal) var(--p), var(--rule) 0);
-		color: var(--slate);
 	}
 
 	.ring :global(svg) {
@@ -426,15 +414,14 @@
 	.list {
 		flex: 1;
 		min-height: 0;
-		min-width: var(--sidebar);
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: var(--space-16);
+		padding: var(--space-16) var(--space-12) var(--space-12);
 		display: grid;
 		/* without the 0, a long title widens the sidebar instead of cutting off */
 		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
-		gap: var(--space-16);
+		gap: 20px;
 	}
 
 	.group {
@@ -443,23 +430,15 @@
 		gap: var(--space-8);
 	}
 
-	.group h3 {
-		padding-inline: var(--space-12);
-	}
-
 	.group-items {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0;
+		gap: var(--space-4);
 	}
 
 	.list p {
 		padding: 6px 8px;
 		font-size: var(--fs-body);
-	}
-
-	.chat {
-		position: relative;
 	}
 
 	.empty {
@@ -489,7 +468,11 @@
 
 	@media (max-width: 767px) {
 		nav {
-			--sidebar: min(320px, calc(100vw - var(--rail) - 32px));
+			position: relative;
+			z-index: 10;
+		}
+		.sidebar-panel {
+			left: var(--rail);
 		}
 		header {
 			gap: 2px;

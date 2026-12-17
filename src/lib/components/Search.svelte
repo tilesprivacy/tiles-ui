@@ -177,9 +177,10 @@
 					{#if loading}
 						<p class="muted" role="status">Searching messages…</p>
 					{:else if needle}
-						<div class="empty" role="status">
+						<div class="empty muted" role="status">
+							<Icon name="search" size={24} />
 							<strong>No results for “{query.trim()}”</strong>
-							<span class="muted">Check your spelling or try a different search term.</span>
+							<span>Check your spelling or try a different search term.</span>
 						</div>
 					{/if}
 				{/each}
@@ -232,12 +233,15 @@
 	.empty {
 		display: grid;
 		gap: var(--space-4);
-		padding: var(--space-24) var(--space-12);
+		justify-items: center;
+		padding-block: var(--space-32);
 		text-align: center;
 		overflow-wrap: anywhere;
 	}
-	.empty span {
-		font-size: var(--fs-body);
+	.empty strong {
+		margin-top: var(--space-12);
+		font: 600 16px/24px var(--font-ui);
+		color: var(--bone);
 	}
 	header,
 	.query,
@@ -293,8 +297,8 @@
 	dialog :global(.nav-item svg),
 	.all :global(svg) {
 		flex: none;
-		color: var(--slate);
 	}
+	.all :global(svg),
 	dialog :global(.nav-item:not(.on) > .mono-label) {
 		color: var(--slate);
 	}
@@ -335,7 +339,7 @@
 	.all {
 		text-align: left;
 		border-top: var(--hairline) solid var(--rule);
-		padding: var(--space-8) var(--space-12);
+		padding: var(--space-12);
 		transition: background-color var(--dur-state);
 	}
 	.all:hover {

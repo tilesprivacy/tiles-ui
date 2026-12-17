@@ -157,7 +157,7 @@
 							{:else if isListed(model) && running(model.download)}
 								{#if model.download.state === 'downloading'}
 									<button
-										class="icon-button"
+										class="icon-button muted"
 										title="Pause download"
 										aria-label="Pause {model.label} download"
 										onclick={() => act(models.pause(model.model))}><Icon name="pause" /></button
@@ -174,7 +174,7 @@
 								</button>
 								{#if low}
 									<button
-										class="icon-button"
+										class="icon-button muted"
 										aria-label="Dismiss storage warning"
 										onclick={() => (warning = null)}><Icon name="close" /></button
 									>
@@ -202,6 +202,7 @@
 							{#if info.ready || (paused && !low) || (isListed(model) && model.download.state === 'downloading')}
 								<button
 									class="icon-button delete"
+									class:muted={!info.ready}
 									aria-label={!info.ready
 										? 'Discard the ' + model.label + ' download'
 										: 'Delete ' + model.label}
@@ -379,12 +380,6 @@
 	.download {
 		min-width: 118px;
 		background-color: transparent;
-	}
-	.download :global(svg) {
-		color: var(--slate);
-	}
-	.download:active:not(:disabled) :global(svg) {
-		color: currentColor;
 	}
 	.delete:hover:not(:disabled) {
 		color: var(--alert);

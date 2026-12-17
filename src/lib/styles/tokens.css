@@ -82,8 +82,7 @@
 	--fade: 28px;
 
 	--rail: 56px;
-	--sidebar: 320px;
-	--settings-sidebar: 400px;
+	--sidebar: min(320px, calc(100vw - var(--rail) - 32px));
 	--header: 53px;
 	--thread: 720px;
 

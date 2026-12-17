@@ -27,11 +27,17 @@
 	let settingsOpen = $state(false);
 	let settingsDialog = $state<ReturnType<typeof Settings>>();
 	let menuOpen = $state(false);
+	let sidebarMotion = $state<'slide' | 'push'>();
 	let privacyOpen = $state(false);
 	let privacyWrap = $state<HTMLDivElement>();
 	const mobile = new MediaQuery('(max-width: 767px)');
 	const modelsOpen = $derived(page.url.pathname === '/models');
-	const collapsed = $derived(!mobile.current && (modelsOpen || !settings.sidebarOpen));
+	const collapsed = $derived(mobile.current ? !menuOpen : modelsOpen || !settings.sidebarOpen);
+
+	$effect(() => {
+		if (!mobile.current) menuOpen = false;
+		sidebarMotion = undefined;
+	});
 
 	function openAccount() {
 		menuOpen = false;
@@ -71,9 +77,18 @@
 	});
 
 	function toggleSidebar() {
+		sidebarMotion = mobile.current ? 'slide' : 'push';
+		if (settingsOpen) return settingsDialog?.toggleNav();
 		if (mobile.current) menuOpen = !menuOpen;
 		else settings.sidebarOpen = collapsed;
 		searching = false;
+	}
+
+	function openChats(e: MouseEvent) {
+		if (!modelsOpen) e.preventDefault();
+		settingsOpen = false;
+		privacyOpen = false;
+		if (mobile.current || collapsed) toggleSidebar();
 	}
 
 	function toggleSearch() {
@@ -142,7 +157,7 @@
 		if (e.key === 'Escape' && !document.querySelector('dialog:modal, :popover-open')) {
 			if (searching) searching = false;
 			else if (settingsOpen) settingsDialog?.back();
-			else if (mobile.current && menuOpen) menuOpen = false;
+			else if (menuOpen) menuOpen = false;
 			else return;
 			e.preventDefault();
 			return;
@@ -176,9 +191,9 @@
 	{#if desktop()?.titlebar && tiles.phase !== 'ready'}
 		<Titlebar />
 	{/if}
-	<div class="view">
+	<div class="view" data-motion={sidebarMotion}>
 		{#if tiles.phase === 'ready'}
-			<div class="shell" class:menu={mobile.current && menuOpen}>
+			<div class="shell">
 				{#if tiles.offline}
 					<p class="offline" role="alert"><span class="spin"></span>Tiles stopped. Reconnecting…</p>
 				{/if}
@@ -189,23 +204,22 @@
 					{settingsOpen}
 					onsettings={toggleSettings}
 					onaccount={openAccount}
+					onchats={openChats}
 					onnavigate={closeOverlays}
 				/>
-				<button class="scrim" aria-label="Close the menu" onclick={() => (menuOpen = false)}
-				></button>
-				<main class:chat={!modelsOpen} inert={settingsOpen || (mobile.current && menuOpen)}>
+				{#if menuOpen}
+					<button
+						class="sidebar-scrim"
+						aria-label="Close the menu"
+						onclick={() => (menuOpen = false)}
+					></button>
+				{/if}
+				<main class:chat={!modelsOpen} inert={settingsOpen || menuOpen}>
 					{#if settingsOpen}
 						<div class="header-space"></div>
 					{:else}
 						<Titlebar title={modelsOpen ? 'Models' : undefined}>
-							<button
-								class="menu-button icon-button"
-								aria-label="Open the menu"
-								onclick={toggleSidebar}
-							>
-								<Icon name="sidebar" />
-							</button>
-							{#if !modelsOpen}
+							{#if mobile.current || !modelsOpen}
 								<div class="sidebar-toggle">
 									<button
 										class="toggle icon-button"
@@ -233,7 +247,7 @@
 							<div class="privacy-wrap" bind:this={privacyWrap}>
 								<button
 									type="button"
-									class="icon-button secure-button"
+									class="icon-button"
 									aria-label="Chat privacy"
 									aria-expanded={privacyOpen}
 									aria-controls="privacy-card"
@@ -269,7 +283,7 @@
 					<p class="offline" role="alert">Search couldn’t load. Close search and try again.</p>
 				{/await}
 			{/if}
-			<Settings bind:this={settingsDialog} bind:open={settingsOpen} />
+			<Settings bind:this={settingsDialog} bind:open={settingsOpen} {toggleSidebar} />
 		{:else if tiles.phase === 'welcome'}
 			<Onboarding />
 		{:else}
@@ -356,9 +370,6 @@
 	.privacy-wrap {
 		position: relative;
 	}
-	.secure-button:not(:hover, [aria-expanded='true']) {
-		color: var(--bone);
-	}
 	.privacy-card {
 		position: absolute;
 		top: calc(100% + 12px);
@@ -410,50 +421,5 @@
 
 	.offline .spin {
 		border-top-color: var(--alert);
-	}
-
-	.scrim,
-	.menu-button {
-		display: none;
-	}
-
-	/* px, not rem: WebKitGTK scales rem with the desktop's text size */
-	@media (max-width: 767px) {
-		.shell {
-			grid-template-columns: 1fr;
-		}
-
-		.shell > :global(nav) {
-			position: fixed;
-			inset: 0 auto 0 0;
-			z-index: 30;
-			visibility: hidden;
-			translate: -100% 0;
-			transition:
-				translate var(--dur-push) var(--ease-push),
-				visibility 0s var(--dur-push);
-		}
-
-		.menu > :global(nav) {
-			visibility: visible;
-			transition-delay: 0s;
-			translate: 0 0;
-		}
-
-		.menu .scrim {
-			display: block;
-			position: fixed;
-			inset: 0;
-			z-index: 20;
-			background: rgb(0 0 0 / 0.5);
-			backdrop-filter: blur(2px);
-		}
-
-		.menu-button {
-			display: grid;
-		}
-		.sidebar-toggle {
-			display: none;
-		}
 	}
 </style>

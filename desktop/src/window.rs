@@ -12,8 +12,7 @@ const LABEL: &str = "chat";
 
 const WIDTH: f64 = 1100.0;
 const HEIGHT: f64 = 760.0;
-/// under 768px the UI folds its sidebar into a phone layout
-const MIN_WIDTH: f64 = 800.0;
+const MIN_WIDTH: f64 = 360.0;
 const MIN_HEIGHT: f64 = 480.0;
 
 /// the UI's --void, the window is never white before the page paints

@@ -51,6 +51,29 @@ a {
 	color: inherit;
 }
 
+body,
+.code-head {
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+input:not([type='range'], [type='checkbox'], [type='radio']),
+textarea,
+.user,
+.md,
+.reasoning p,
+.tool pre,
+.error {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.copy > span,
+.release small {
+	-webkit-user-select: all;
+	user-select: all;
+}
+
 ::selection {
 	background: var(--signal);
 	color: var(--void);

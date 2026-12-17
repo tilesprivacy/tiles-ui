@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
-	import Controls from './Controls.svelte';
+	import { listen } from '@tauri-apps/api/event';
 	import Icon from './Icon.svelte';
 	import { desktop, type WindowButton } from '#lib/desktop.ts';
 	import { dragsWindow } from '#lib/drag.ts';
@@ -30,8 +30,12 @@
 			if (mac) fullscreen = await win.isFullscreen();
 		};
 		void check();
-		const stop = win.onResized(check);
-		return () => void stop.then((unlisten) => unlisten());
+		const resized = win.onResized(check);
+		const inference = !mac && listen('inference://state', () => void tiles.ping());
+		return () => {
+			void resized.then((unlisten) => unlisten());
+			if (inference) void inference.then((unlisten) => unlisten());
+		};
 	});
 
 	// where history can go. without the Navigation API both stay on
@@ -112,10 +116,6 @@
 		{#if title}<span class="mono-label">{title}</span>{/if}
 	{/if}
 	<div class="grip" use:dragsWindow></div>
-	{#if bar && !mac}
-		<Controls />
-		{#if right.length}<span class="rule"></span>{/if}
-	{/if}
 	{@render buttons(right)}
 	{#if !bar}{@render webClose?.()}{/if}
 </header>
@@ -140,7 +140,6 @@
 		height: var(--titlebar);
 		gap: 2px;
 		padding-inline: max(6px, calc(var(--lights) / var(--zoom))) 6px;
-		user-select: none;
 		color: var(--slate);
 	}
 	header:not(.frame) button {
@@ -166,11 +165,6 @@
 	.grip {
 		flex: 1;
 		align-self: stretch;
-	}
-	.rule {
-		width: var(--hairline);
-		height: 16px;
-		background: var(--rule);
 	}
 	@media (max-width: 900px) {
 		.frame {
