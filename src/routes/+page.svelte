@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChatDisclaimer from '#lib/components/ChatDisclaimer.svelte';
 	import Composer from '#lib/components/Composer.svelte';
 	import { chats } from '#lib/state/chat.svelte.ts';
 	import { toasts } from '#lib/state/toasts.svelte.ts';
@@ -21,6 +22,7 @@
 		onsend={start}
 	/>
 </section>
+<footer><ChatDisclaimer /></footer>
 
 <style>
 	section {
@@ -30,13 +32,17 @@
 		grid-template-columns: minmax(0, var(--thread));
 		place-content: safe center;
 		gap: 18px;
-		padding: 0 var(--gutter) var(--space-32);
+		padding: 0 var(--gutter) var(--space-24);
 		overflow-y: auto;
 	}
 
 	section:has(:global(.no-model)) {
 		padding-bottom: 0;
 	}
+	footer {
+		padding: var(--space-8) var(--gutter) max(var(--space-12), env(safe-area-inset-bottom));
+	}
+
 	h1 {
 		font: 400 clamp(36px, 8vw, 48px)/1.5 var(--font-ui);
 		letter-spacing: -0.06em;

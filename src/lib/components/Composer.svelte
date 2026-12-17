@@ -2,6 +2,7 @@
 	import { DropdownMenu } from 'bits-ui';
 	import { devices } from '#lib/state/devices.svelte.ts';
 	import Icon from './Icon.svelte';
+	import ChatDisclaimer from './ChatDisclaimer.svelte';
 	import ModelChip from './ModelChip.svelte';
 	import { percent } from '#lib/format.ts';
 	import { describe, models } from '#lib/state/models.svelte.ts';
@@ -137,7 +138,7 @@
 </script>
 
 <div class="dock" class:new-chat={key === 'new'} class:no-model={missing && tiles.server === 'on'}>
-	<p class="disclaimer muted">Tiles is in alpha and can make mistakes.</p>
+	{#if key !== 'new'}<ChatDisclaimer />{/if}
 	<form
 		class="composer tile"
 		onsubmit={(e) => {
@@ -257,17 +258,9 @@
 		min-width: 0;
 		container-type: inline-size;
 	}
-	.new-chat {
-		flex-direction: column-reverse;
-	}
 	/* leave room above the picker for the empty state */
 	.new-chat.no-model {
 		margin-top: 34px;
-	}
-	.disclaimer {
-		font-size: var(--fs-body);
-		line-height: var(--lh-small);
-		text-align: center;
 	}
 	.bar :global(.device-picker) {
 		flex: none;
