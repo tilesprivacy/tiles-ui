@@ -187,7 +187,7 @@
 					>{filter === 'All chats' ? 'Filter' : filter}</span
 				>
 				{#if openMenu === 'filter'}
-					<div class="dropdown chat-popover" role="menu" aria-label="Filter chats">
+					<div class="dropdown filter-menu chat-popover" role="menu" aria-label="Filter chats">
 						{#each chatFilters as option (option)}
 							<button
 								type="button"
@@ -381,6 +381,10 @@
 		padding: 7px;
 		display: grid;
 		gap: 0;
+	}
+	.filter-menu {
+		right: 50%;
+		translate: calc(50% - 10px) 1px;
 	}
 	.dropdown .nav-item {
 		width: 100%;
