@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Leading icon" clip-path="url(#clip0_0_70)">
+<path id="Icon path" d="M1 15C1 11.8 4.13 10 8 10C11.87 10 15 11.8 15 15M11.5 4.5C11.5 6.43 9.93 8 8 8C6.07 8 4.5 6.43 4.5 4.5C4.5 2.57 6.07 1 8 1C9.93 1 11.5 2.57 11.5 4.5Z" stroke-width="1.5" stroke-linecap="square" stroke="#EEEEF0"/>
+</g>
+<defs>
+<clipPath id="clip0_0_70">
+<rect width="16" height="16" fill="white"/>
+</clipPath>
+</defs>
+</svg>

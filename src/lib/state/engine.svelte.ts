@@ -3,11 +3,11 @@ import type { EngineInstall, EngineName, EngineStatus } from '#lib/types.ts';
 
 // what each engine is for, as the user reads it
 export const about: Record<EngineName, string> = {
-	'cuda-13': 'NVIDIA GPUs and drivers from the last few years. The fastest on them',
-	'cuda-12': 'Older NVIDIA GPUs and drivers',
-	vulkan: 'Most GPUs, from AMD, Intel and NVIDIA',
-	cpu: 'Any computer. The slowest, and it always works',
-	metal: 'Uses the GPU on Apple silicon to run models.'
+	'cuda-13': 'Fastest option for recent NVIDIA GPUs and drivers.',
+	'cuda-12': 'For older NVIDIA GPUs and drivers.',
+	vulkan: 'Works with most AMD, Intel and NVIDIA GPUs.',
+	cpu: 'Runs on any computer. Slower than GPU acceleration.',
+	metal: 'Uses the GPU on Apple silicon to run models. Included with Tiles.'
 };
 
 export const installing = (install: EngineInstall) =>
@@ -17,6 +17,7 @@ class Engine {
 	status = $state<EngineStatus | null>(null);
 	reason = $state('');
 	#following = false;
+	lastProgress = $state<Extract<EngineInstall, { state: 'downloading' | 'paused' }> | null>(null);
 
 	// the GPU models run on, the NVIDIA one first
 	gpu = $derived(
@@ -76,6 +77,8 @@ class Engine {
 	}
 
 	#set(install: EngineInstall) {
+		if (install.state === 'downloading' || install.state === 'paused') this.lastProgress = install;
+		else if (install.state === 'done' || install.state === 'idle') this.lastProgress = null;
 		if (this.status) this.status.download = install;
 	}
 

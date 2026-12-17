@@ -33,12 +33,14 @@
 	li {
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		max-width: 360px;
-		padding: 10px 14px;
-		--r: var(--radius-m);
-		background-color: var(--steel);
+		gap: var(--space-12);
+		max-width: min(360px, calc(100vw - 36px));
+		padding: var(--space-12) var(--space-16);
+		border: 0;
+		background: linear-gradient(-45deg, transparent calc(var(--chamfer) * 0.707), var(--steel) 0);
+		box-shadow: var(--shadow-float);
 		font-size: var(--fs-body);
+		line-height: var(--lh-small);
 	}
 
 	.plate {

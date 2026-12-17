@@ -203,13 +203,13 @@
 						<Icon name="chevron" size={12} />
 					</button>
 					{#if menu === setting.name}
-						<ul class="tile" role="listbox" aria-label={setting.label} use:reveal>
+						<ul class="chat-popover" role="listbox" aria-label={setting.label} use:reveal>
 							{#each setting.choices ?? [] as choice (choice.value)}
 								{@const picked = choice.value === inUse(setting)}
 								<li role="option" aria-selected={picked}>
 									<button
 										type="button"
-										class="tile row-tile"
+										class="nav-item"
 										class:on={picked}
 										onclick={() => pick(setting, choice.value)}
 										onkeydown={closeMenu}
@@ -477,6 +477,10 @@
 		translate: -50% 0;
 	}
 
+	.stops span:last-child {
+		translate: calc(-100% + 6.5px) 0;
+	}
+
 	.stops .on {
 		color: var(--bone);
 	}
@@ -521,9 +525,10 @@
 	}
 
 	h4 {
-		padding: 18px 0 2px;
-		font-size: var(--fs-body);
-		font-weight: 500;
+		padding: 18px 0 4px;
+		font: 500 var(--fs-label) / var(--lh-label) var(--font-mono);
+		letter-spacing: var(--tracking-chip);
+		text-transform: uppercase;
 		color: var(--slate);
 	}
 
@@ -621,35 +626,27 @@
 
 	/* opens upward, the row sits in the lower half of the list */
 	ul {
-		--r: var(--radius-m);
-		--line: var(--edge);
 		position: absolute;
 		right: 0;
 		bottom: calc(100% + 6px);
-		z-index: 10;
-		width: 290px;
+		z-index: 15;
+		width: min(290px, calc(100vw - 32px));
 		display: grid;
 		gap: 2px;
-		padding: 4px;
+		padding: var(--space-8);
 		list-style: none;
-		background-color: var(--panel);
-		box-shadow: var(--shadow-float);
 		font-size: var(--fs-body);
 	}
 
 	li button {
 		width: 100%;
-		display: flex;
 		justify-content: space-between;
-		align-items: center;
-		gap: 12px;
-		padding: 7px 10px;
+		padding: var(--space-8) var(--space-12);
 		color: var(--ash);
-		text-align: left;
 	}
 
-	li button:is(:hover, :focus-visible, .on) {
-		background-color: var(--steel);
+	li button.on {
+		background-color: var(--lift);
 		color: var(--bone);
 	}
 
@@ -661,5 +658,15 @@
 		margin-left: 8px;
 		font-size: var(--fs-label);
 		color: var(--slate);
+	}
+
+	@media (max-width: 480px) {
+		.row:has(.number, .picker) {
+			flex-wrap: wrap;
+			gap: var(--space-8);
+		}
+		.row:has(.number, .picker) .control {
+			margin-left: auto;
+		}
 	}
 </style>

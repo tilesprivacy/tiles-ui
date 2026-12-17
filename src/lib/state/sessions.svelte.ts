@@ -2,13 +2,8 @@ import { SvelteSet } from 'svelte/reactivity';
 import { api } from '#lib/api.ts';
 import type { Session } from '#lib/types.ts';
 
-const DAY = 86_400_000;
-
 function group(created: number, today: number) {
-	if (created >= today) return 'Today';
-	if (created >= today - DAY) return 'Yesterday';
-	if (created >= today - 7 * DAY) return 'Previous 7 days';
-	return 'Older';
+	return created >= today ? 'Today' : 'Older';
 }
 
 class Sessions {
@@ -19,14 +14,24 @@ class Sessions {
 
 	async load() {
 		try {
-			this.list = await api<Session[]>('session/list');
+			const fresh = await api<Session[]>('session/list');
+			const pending = this.list.filter(
+				(s) => this.busy.has(s.id) && !fresh.some((item) => item.id === s.id)
+			);
+			this.list = [...pending, ...fresh];
 			this.reason = '';
 		} catch (err) {
 			this.reason = (err as Error).message;
 		}
 	}
 
-	// newest first, under Today, Yesterday, Previous 7 days and Older
+	// show a newly created chat immediately in Today while the model loads
+	ensure(id: string, name: string) {
+		if (this.list.some((s) => s.id === id)) return;
+		this.list = [{ id, name: name.slice(0, 80), created_at: Date.now() }, ...this.list];
+	}
+
+	// newest first, grouped into Today and Older
 	grouped(query = '') {
 		const today = new Date().setHours(0, 0, 0, 0);
 		const needle = query.trim().toLowerCase();

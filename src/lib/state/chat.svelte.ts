@@ -18,18 +18,35 @@ class Conversation {
 		this.turns = chats.map(({ role, content }) => ({ role, text: content, state: 'done' }));
 	}
 
+	async retry() {
+		const last = this.turns.at(-1);
+		const question = this.turns.at(-2);
+		if (question?.role !== 'user' || !last || (last.state !== 'failed' && last.state !== 'stopped'))
+			return;
+		if (last.text) {
+			// the daemon accepts a follow-up, not a token offset
+			await this.send('Continue from where you stopped.');
+		} else {
+			await this.send(question.text, true);
+		}
+	}
+
 	// returns false when nothing was sent
-	async send(text: string) {
+	async send(text: string, retry = false) {
 		const prompt = text.trim();
 		if (!prompt || this.streaming) return false;
 		this.streaming = true;
+		sessions.ensure(this.id, prompt);
+		sessions.busy.add(this.id);
 		// Pi is in another chat, or lost this one when Tiles restarted
 		if (!(await this.#inPi()) && !(await this.#resume())) {
 			this.streaming = false;
+			sessions.busy.delete(this.id);
+			sessions.load();
 			return false;
 		}
-		sessions.busy.add(this.id);
-		this.turns.push({ role: 'user', text: prompt });
+		if (retry) this.turns.pop();
+		else this.turns.push({ role: 'user', text: prompt });
 		const reply: Turn = {
 			role: 'assistant',
 			text: '',
@@ -67,10 +84,19 @@ class Conversation {
 				}
 				apply(live, update);
 			}
-			if (this.#controller.signal.aborted) live.state = 'stopped';
-			else if (live.state === 'streaming') live.state = 'done';
+			const reason = live.messages?.at(-1)?.stopReason;
+			if (
+				this.#controller.signal.aborted ||
+				reason === 'aborted' ||
+				reason === 'length' ||
+				(live.state === 'failed' && live.text)
+			) {
+				live.state = 'stopped';
+			} else if (live.state === 'streaming') {
+				live.state = live.text ? 'done' : 'failed';
+			}
 		} catch (err) {
-			live.state = 'failed';
+			live.state = live.text ? 'stopped' : 'failed';
 			live.error =
 				err instanceof ApiError && err.status === 0
 					? 'Lost connection to Tiles'
@@ -80,7 +106,7 @@ class Conversation {
 		this.streaming = false;
 		sessions.busy.delete(this.id);
 		this.#controller = null;
-		if (!listed) sessions.load();
+		sessions.load();
 		return true;
 	}
 

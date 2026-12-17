@@ -1,21 +1,29 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import Controls from './Controls.svelte';
 	import Icon from './Icon.svelte';
 	import { desktop, type WindowButton } from '#lib/desktop.ts';
 	import { dragsWindow } from '#lib/drag.ts';
-	import { settings } from '#lib/state/settings.svelte.ts';
 	import { tiles } from '#lib/state/tiles.svelte.ts';
 
 	type Edge = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0];
 
-	const { left, right, lights = 0 } = desktop()!.titlebar!;
+	let {
+		children,
+		title,
+		onback,
+		webClose
+	}: { children?: Snippet; title?: string; onback?: () => void; webClose?: Snippet } = $props();
+	const bar = desktop()?.titlebar;
+	const { left = [], right = [], lights = 0 } = bar ?? {};
 	const mac = lights > 0;
-	const win = getCurrentWindow();
+	const win = bar && getCurrentWindow();
 	let maximized = $state(false);
 	let fullscreen = $state(false);
 
 	$effect(() => {
+		if (!win) return;
 		const check = async () => {
 			maximized = await win.isMaximized();
 			// no traffic lights in full screen
@@ -44,9 +52,6 @@
 	});
 
 	const ready = $derived(tiles.phase === 'ready');
-	// over the sidebar the bar holds its toggle with back and forward
-	const side = $derived(ready ? (settings.sidebarOpen ? 'var(--sidebar)' : 'var(--rail)') : '0px');
-
 	const labels: Record<WindowButton, string> = {
 		minimize: 'Minimize',
 		maximize: 'Maximize',
@@ -66,6 +71,7 @@
 	];
 
 	function press(button: WindowButton) {
+		if (!win) return;
 		if (button === 'minimize') void win.minimize();
 		else if (button === 'maximize') void win.toggleMaximize();
 		else void win.close();
@@ -75,61 +81,46 @@
 {#snippet buttons(names: WindowButton[])}
 	{#each names as name (name)}
 		<button
-			class="tile row-tile"
+			class="icon-button"
 			class:close={name === 'close'}
 			aria-label={name === 'maximize' && maximized ? 'Restore' : labels[name]}
 			onclick={() => press(name)}
 		>
-			<Icon
-				name={name === 'close' ? 'x' : name === 'maximize' && maximized ? 'restore' : name}
-				size={14}
-			/>
+			<Icon name={name === 'maximize' && maximized ? 'restore' : name} />
 		</button>
 	{/each}
 {/snippet}
 
-<header class:frame={ready} style:--side={side} style:--lights="{fullscreen ? 0 : lights}px">
-	<div class="lead" use:dragsWindow>
-		{#if ready}
-			<button
-				class="tile row-tile"
-				aria-label={settings.sidebarOpen ? 'Close the sidebar' : 'Open the sidebar'}
-				title={settings.sidebarOpen ? 'Close the sidebar' : 'Open the sidebar'}
-				onclick={() => (settings.sidebarOpen = !settings.sidebarOpen)}
-			>
-				<Icon name="sidebar" size={15} />
-			</button>
-			<button
-				class="tile row-tile"
-				aria-label="Back"
-				title="Back"
-				disabled={!back}
-				onclick={() => history.back()}
-			>
-				<Icon name="back" size={15} />
-			</button>
-			<button
-				class="tile row-tile"
-				aria-label="Forward"
-				title="Forward"
-				disabled={!forward}
-				onclick={() => history.forward()}
-			>
-				<Icon name="forward" size={15} />
-			</button>
-		{/if}
-	</div>
+<header class:frame={ready} style:--lights="{fullscreen ? 0 : lights}px" use:dragsWindow>
 	{@render buttons(left)}
+	{#if ready}
+		<button
+			class="icon-button"
+			aria-label="Back"
+			title="Back"
+			disabled={!onback && !back}
+			onclick={() => (onback ? onback() : history.back())}><Icon name="back" /></button
+		>
+		<button
+			class="icon-button"
+			aria-label="Forward"
+			title="Forward"
+			disabled={!!onback || !forward}
+			onclick={() => history.forward()}><Icon name="forward" /></button
+		>
+		{@render children?.()}
+		{#if title}<span class="mono-label">{title}</span>{/if}
+	{/if}
 	<div class="grip" use:dragsWindow></div>
-	<!-- Linux only -->
-	{#if !mac}
+	{#if bar && !mac}
 		<Controls />
 		{#if right.length}<span class="rule"></span>{/if}
 	{/if}
 	{@render buttons(right)}
+	{#if !bar}{@render webClose?.()}{/if}
 </header>
 
-{#if !maximized && !mac}
+{#if win && !maximized && !mac}
 	{#each edges as edge (edge)}
 		<div
 			class="edge {edge.toLowerCase()}"
@@ -140,113 +131,53 @@
 {/if}
 
 <style>
-	/* over the page, which keeps its top clear with --titlebar */
 	header {
+		display: flex;
+		align-items: center;
 		position: absolute;
 		inset: 0 0 auto;
 		z-index: 30;
 		height: var(--titlebar);
-		display: flex;
-		align-items: center;
 		gap: 2px;
-		padding-right: 6px;
-		pointer-events: none;
+		padding-inline: max(6px, calc(var(--lights) / var(--zoom))) 6px;
 		user-select: none;
+		color: var(--slate);
 	}
-
-	/* one surface with the sidebar, the page sits in the corner the two make */
+	header:not(.frame) button {
+		width: 34px;
+		height: 26px;
+	}
 	.frame {
-		--corner: var(--radius-m);
-		background: var(--panel);
-	}
-
-	/* the line under the bar, from where the corner ends */
-	.frame::after {
-		content: '';
-		position: absolute;
-		inset: auto 0 0 calc(var(--side) + var(--corner) - var(--hairline));
-		height: var(--hairline);
-		background: var(--rule);
-	}
-
-	/* the page's rounded corner: the page inside the curve, the line along it, the panel outside */
-	.frame::before {
-		content: '';
-		position: absolute;
-		top: calc(100% - var(--hairline));
-		left: calc(var(--side) - var(--hairline));
-		width: var(--corner);
-		height: var(--corner);
-		background:
-			radial-gradient(
-				circle at 100% 100%,
-				transparent calc(var(--corner) - var(--hairline) - 0.5px),
-				var(--rule) calc(var(--corner) - var(--hairline)) calc(var(--corner) - 0.5px),
-				transparent var(--corner)
-			),
-			radial-gradient(
-				circle at 100% 100%,
-				var(--void) calc(var(--corner) - var(--hairline)),
-				var(--panel) calc(var(--corner) - var(--hairline) + 0.5px)
-			);
-	}
-
-	/* the toggle sits over the sidebar's column of icons, a rail lets the row run past it.
-	   on a Mac it starts after the traffic lights */
-	.lead {
-		width: var(--side);
-		min-width: fit-content;
+		--titlebar: var(--header);
+		position: relative;
+		z-index: 5;
 		flex: none;
-		align-self: stretch;
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		padding: 0 8px 0 max(10px, calc(var(--lights) / var(--zoom)));
+		min-width: 0;
+		gap: var(--space-8);
+		padding-inline: var(--space-12);
+		border-bottom: var(--hairline) solid var(--rule);
 	}
-
-	.lead:empty {
-		padding: 0;
+	.mono-label {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		pointer-events: none;
 	}
-
 	.grip {
 		flex: 1;
 		align-self: stretch;
 	}
-
 	.rule {
 		width: var(--hairline);
 		height: 16px;
-		margin: 0 4px;
 		background: var(--rule);
 	}
-
-	.lead,
-	.grip,
-	button {
-		pointer-events: auto;
+	@media (max-width: 900px) {
+		.frame {
+			gap: var(--space-4);
+			padding-inline: var(--space-8);
+		}
 	}
-
-	.lead button {
-		width: 28px;
-	}
-
-	button {
-		width: 34px;
-		height: 26px;
-		display: grid;
-		place-items: center;
-		color: var(--slate);
-	}
-
-	button:hover:not(:disabled) {
-		color: var(--bone);
-		background-color: var(--steel);
-	}
-
-	button:disabled {
-		opacity: 0.5;
-	}
-
 	button.close:hover {
 		color: var(--alert);
 		background-color: color-mix(in srgb, var(--alert) 14%, transparent);

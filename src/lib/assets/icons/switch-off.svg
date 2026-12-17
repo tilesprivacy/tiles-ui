@@ -1,0 +1,6 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="32" height="16" viewBox="0 0 32 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Toggle">
+<path id="Track" d="M0 16H32V2.66667L29 0H0V16Z" fill="#303136"/>
+<rect id="Thumb" x="2" y="2" width="12" height="12" fill="#B2B3BD"/>
+</g>
+</svg>

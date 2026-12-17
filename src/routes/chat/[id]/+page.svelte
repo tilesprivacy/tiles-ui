@@ -2,12 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Composer from '#lib/components/Composer.svelte';
-	import ShareChat from '#lib/components/ShareChat.svelte';
 	import Thread from '#lib/components/Thread.svelte';
 	import { chats, type Conversation } from '#lib/state/chat.svelte.ts';
 	import { sessions } from '#lib/state/sessions.svelte.ts';
 	import { toasts } from '#lib/state/toasts.svelte.ts';
 
+	let composerHeight = $state(92);
 	let conversation = $state<Conversation | null>(null);
 
 	const id = $derived(page.params.id!);
@@ -29,78 +29,52 @@
 </script>
 
 <svelte:head><title>{title} · Tiles</title></svelte:head>
-<svelte:window onkeydown={(e) => e.key === 'Escape' && conversation?.stop()} />
+<svelte:window
+	onkeydown={(e) =>
+		e.key === 'Escape' &&
+		!e.defaultPrevented &&
+		!(e.target as Element).closest(
+			'dialog, [popover], [aria-expanded=true], [role=menu], [role=listbox]'
+		) &&
+		conversation?.stop()}
+/>
 
 {#if conversation}
-	<header class="top">
-		<h1>{title}</h1>
-		<ShareChat {id} />
-	</header>
-	<Thread turns={conversation.turns} onretry={(text) => conversation?.send(text)} />
-	<div class="bottom">
-		<Composer
-			draft={id}
-			streaming={conversation.streaming}
-			onsend={(text) => conversation?.send(text)}
-			onstop={() => conversation?.stop()}
-		/>
-	</div>
+	<section aria-label={title} style:--composer-height="{composerHeight}px">
+		<Thread turns={conversation.turns} onretry={() => conversation?.retry()} />
+		<div class="bottom" bind:clientHeight={composerHeight}>
+			<Composer
+				draft={id}
+				streaming={conversation.streaming}
+				onsend={(text) => conversation?.send(text)}
+				onstop={() => conversation?.stop()}
+			/>
+		</div>
+	</section>
 {/if}
 
 <style>
-	.top {
+	section {
 		position: relative;
-		z-index: 5;
 		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 10px 12px 10px 24px;
-	}
-
-	h1 {
 		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: var(--fs-title);
-		font-weight: 500;
-		color: var(--ash);
+		min-height: 0;
+		--dock: max(var(--gutter), env(safe-area-inset-bottom));
 	}
-
-	/* the thread fades out under the header and over the composer */
-	.top::after,
-	.bottom::before {
+	section::after {
 		content: '';
 		position: absolute;
-		left: 0;
-		right: 0;
-		height: var(--fade);
+		inset: auto 0 0;
+		height: calc(var(--composer-height) + var(--dock) + var(--fade));
+		background: linear-gradient(to bottom, transparent, var(--void) var(--fade));
 		pointer-events: none;
+		z-index: 1;
 	}
-
-	.top::after {
-		top: 100%;
-		background: linear-gradient(var(--void), transparent);
-	}
-
 	.bottom {
-		position: relative;
-		width: 100%;
-		max-width: 728px;
-		margin: 0 auto;
-		padding: 4px 24px 18px;
-	}
-
-	.bottom::before {
-		bottom: 100%;
-		background: linear-gradient(transparent, var(--void));
-	}
-
-	/* clear of the button that opens the sidebar */
-	@media (max-width: 767px) {
-		.top {
-			padding-left: 52px;
-		}
+		position: absolute;
+		inset: auto var(--gutter) var(--dock);
+		max-width: var(--thread);
+		margin-inline: auto;
+		z-index: 2;
 	}
 </style>

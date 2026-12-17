@@ -13,10 +13,10 @@ export const running = (download: Download) =>
 const GPU_SPARE = 1.5e9;
 
 // whether a model's file fits in GPU memory. '' when that's not known
-export function fit(model: Model, vram: number | null | undefined) {
+export function fit(model: Model, vram: number | null | undefined, gpu = 'GPU') {
 	if (!vram || !isListed(model) || !model.total) return '';
 	return model.total + GPU_SPARE <= vram
-		? 'Fits your GPU'
+		? `Fits your ${gpu}`
 		: 'Bigger than your GPU, part runs on the CPU';
 }
 
@@ -55,7 +55,7 @@ export function describe(model: Model) {
 	}
 	if (network.offline && !running(d)) return { size: size(total), ...OFFLINE };
 	const needed = total - (model.on_disk ?? 0) + SPARE;
-	const short = model.free_disk !== null && !running(d) && needed > model.free_disk;
+	const short = !running(d) && model.free_disk !== null && needed > model.free_disk;
 	const note =
 		d.state === 'downloading'
 			? `Downloading ${percent(d.done, d.total)}%`
@@ -69,7 +69,14 @@ export function describe(model: Model) {
 							? `Needs ${size(needed - model.free_disk!)} more free space`
 							: '';
 	const hint = d.state === 'failed' ? "The download didn't finish. Try it again." : '';
-	return { size: size(total), note, hint, ready: false, blocked: short };
+	return {
+		size: size(total),
+		note,
+		hint,
+		ready: false,
+		blocked: short,
+		required: short ? needed : null
+	};
 }
 
 class Models {
@@ -114,6 +121,9 @@ class Models {
 	#apply({ model, ...download }: ModelChange) {
 		const entry = this.list.find((m) => m.model === model);
 		if (!entry || !isListed(entry)) return;
+		if (download.state === 'failed' && 'done' in entry.download) {
+			entry.on_disk = entry.download.done;
+		}
 		entry.download = download;
 		// reload the list for the new disk usage
 		if (download.state === 'done') {

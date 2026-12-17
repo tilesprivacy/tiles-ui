@@ -31,16 +31,20 @@
 <style>
 	.md {
 		display: grid;
-		gap: 10px;
+		gap: 0;
 		min-width: 0;
 		line-height: var(--lh-read);
 		overflow-wrap: anywhere;
 	}
 
 	.md :global(:is(ul, ol)) {
-		padding-left: 1.3em;
+		padding-left: 1.5em;
 		display: grid;
-		gap: 4px;
+		gap: 0;
+	}
+
+	.md :global(p + p) {
+		margin-top: var(--space-8);
 	}
 
 	.md :global(li::marker) {
@@ -48,9 +52,9 @@
 	}
 
 	.md :global(:is(h1, h2, h3, h4)) {
-		font-size: 1.05em;
-		font-weight: 600;
-		line-height: 1.35;
+		font-size: 1em;
+		font-weight: 700;
+		line-height: var(--lh-read);
 		letter-spacing: var(--tracking-display);
 		color: var(--bone);
 	}
@@ -69,7 +73,7 @@
 	}
 
 	.md :global(:is(strong, b)) {
-		font-weight: 600;
+		font-weight: 700;
 	}
 
 	.md :global(a) {
@@ -99,7 +103,7 @@
 		color: var(--ash);
 		background: var(--steel);
 		padding: 1px 5px;
-		border-radius: 4px;
+		border-radius: var(--radius);
 	}
 
 	.md :global(.math) {

@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Loading circle">
+<circle id="Track" cx="8" cy="8" r="6" stroke-width="1.5" stroke="#B2B3BD"/>
+<g id="Arc">
+<path id="Loading arc" d="M12.2426 3.75736C13.3679 4.88258 14 6.4087 14 8C14 9.5913 13.3679 11.1174 12.2426 12.2426" stroke-width="1.5" stroke="#F3FF35"/>
+</g>
+</g>
+</svg>
