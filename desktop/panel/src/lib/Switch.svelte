@@ -36,12 +36,11 @@
     filter: brightness(1.15);
   }
   span {
-    --cut: 3px;
     display: block;
     width: 32px;
     height: 16px;
-    clip-path: var(--clip-cut);
-    background: var(--slate);
+    clip-path: polygon(0 0, 29px 0, 100% 2.667px, 100% 100%, 0 100%);
+    background: var(--steel);
     padding: 2px;
   }
   span::before {
@@ -49,13 +48,16 @@
     display: block;
     width: 12px;
     height: 12px;
-    background: var(--void);
+    background: var(--slate);
     transition: transform var(--dur-state);
   }
   [aria-checked="true"] span {
+    clip-path: polygon(0 0, 100% 0, 100% 13.333px, 29px 100%, 0 100%);
     background: var(--signal);
   }
   [aria-checked="true"] span::before {
+    clip-path: polygon(0 0, 100% 0, 100% 10.286px, 10.286px 100%, 0 100%);
+    background: #19191b;
     transform: translateX(16px);
   }
   [aria-busy="true"] span {

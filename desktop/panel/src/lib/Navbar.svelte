@@ -13,7 +13,7 @@
 
 <div class="navbar">
   <button class="navbar__back" aria-label="Back" onclick={onback}>
-    <Icon name="back" />
+    <Icon name="back" size={12} />
   </button>
   <span class="navbar__title">{title}</span>
   {#if info}<Info text={info} />{/if}

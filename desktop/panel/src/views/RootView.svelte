@@ -313,7 +313,6 @@
   }
   .accounts :global(.row) {
     min-height: 55px;
-    padding-right: 6px;
   }
   .accounts :global(.row__main) {
     gap: 1px;
