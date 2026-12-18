@@ -75,12 +75,7 @@
 				<p class="muted" role="status">Checking devices…</p>
 			{:else if failed}
 				<p class="muted" role="status">Couldn’t refresh all devices.</p>
-			{:else if hosts.length}
-				<p class="muted">
-					The selected device receives prompts and history for any chat you use until you switch or
-					quit.
-				</p>
-			{:else}
+			{:else if !hosts.length}
 				<p class="muted">Connect a device to use its compute.</p>
 			{/if}
 		</DropdownMenu.Content>
