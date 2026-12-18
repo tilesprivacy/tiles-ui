@@ -8,6 +8,7 @@
 	import InferenceSettings from './InferenceSettings.svelte';
 	import Account from './Account.svelte';
 	import Plans from './Plans.svelte';
+	import Legal, { legalPages, type LegalPage } from './Legal.svelte';
 	import License from './License.svelte';
 	import Logo from './Logo.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -33,8 +34,26 @@
 	let menu = $state(false);
 	const showNav = $derived(narrow.current ? menu : !collapsed);
 
-	export function back() {
+	let documents = $state<{ page: LegalPage; from: HTMLElement }[]>([]);
+	const current = $derived(documents.at(-1)?.page);
+	const title = $derived(legalPages.find((item) => item.id === current)?.title ?? tab);
+	const parent = $derived(current ? 'About' : nested ? 'Account' : undefined);
+
+	async function openLegal(page: LegalPage, from: HTMLElement) {
+		documents.push({ page, from });
+		await tick();
+		dialog.querySelector<HTMLElement>('.body:not([hidden]) article h3')?.focus();
+	}
+
+	export async function back() {
 		if (menu) return toggleNav();
+		const previous = documents.pop();
+		if (previous) {
+			await tick();
+			if (previous.from.closest('[inert]')) toggle?.focus();
+			else previous.from.focus({ preventScroll: true });
+			return;
+		}
 		if (nested) return openAccount();
 		open = false;
 	}
@@ -56,6 +75,7 @@
 	}
 
 	async function select(name: typeof tab, focusHeading = narrow.current) {
+		documents = [];
 		if (name !== 'License') activated = false;
 		tab = name;
 		menu = false;
@@ -69,6 +89,7 @@
 		if (!narrow.current) menu = false;
 		if (open && !dialog.open) dialog.show();
 		if (!open && dialog.open) {
+			documents = [];
 			menu = false;
 			if (nested) tab = 'Account';
 			activated = false;
@@ -198,10 +219,7 @@
 			<button class="sidebar-scrim" aria-label="Close settings menu" onclick={toggleNav}></button>
 		{/if}
 		<div class="workspace" inert={menu}>
-			<Titlebar
-				title={(nested && narrow.current ? '' : 'Settings / ') + (nested ? 'Account / ' : '') + tab}
-				onback={back}
-			>
+			<Titlebar onback={back}>
 				<button
 					class="icon-button"
 					bind:this={toggle}
@@ -211,6 +229,17 @@
 				>
 					<Icon name="sidebar" />
 				</button>
+				<nav class="breadcrumbs mono-label" aria-label="Breadcrumb">
+					{#if !parent || !narrow.current}
+						<button onclick={() => select('General', true)}>Settings</button>
+						<span aria-hidden="true">/</span>
+					{/if}
+					{#if parent}
+						<button onclick={() => parent && select(parent, true)}>{parent}</button>
+						<span aria-hidden="true">/</span>
+					{/if}
+					<span aria-current="page">{title}</span>
+				</nav>
 				{#snippet webClose()}
 					<button class="icon-button" aria-label="Close settings" onclick={() => (open = false)}
 						><Icon name="close" /></button
@@ -218,7 +247,7 @@
 				{/snippet}
 			</Titlebar>
 			{#key tab}
-				<div class="body">
+				<div class="body" hidden={!!current}>
 					<section aria-label={tab} class:plans={tab === 'Plans'}>
 						{#if tab !== 'Plans'}
 							<h3 tabindex="-1">{tab === 'License' ? 'Activate Tiles Upgrade' : tab}</h3>
@@ -228,7 +257,7 @@
 						{:else if tab === 'Account'}
 							<Account onpage={(page) => select(page, true)} />
 						{:else if tab === 'Plans'}
-							<Plans onlicense={() => select('License', true)} />
+							<Plans onlegal={openLegal} onlicense={() => select('License', true)} />
 						{:else if tab === 'License'}
 							<Account>
 								<License onback={openAccount} bind:activated narrow={narrow.current} />
@@ -241,6 +270,13 @@
 										<span>{label}<small class="muted">{where}</small></span>
 										<Icon name="externalLink" />
 									</a>
+								{/each}
+							</div>
+							<div class="legal-links">
+								{#each legalPages as item}
+									<button onclick={(event) => openLegal(item.id, event.currentTarget)}
+										>{item.title}</button
+									>
 								{/each}
 							</div>
 							<p class="legal muted">© 2026 Tiles Privacy Technologies Pvt. Ltd.</p>
@@ -276,6 +312,13 @@
 					</section>
 				</div>
 			{/key}
+			{#each documents as doc, i (doc)}
+				<div class="body document" hidden={i !== documents.length - 1}>
+					<section>
+						<Legal page={doc.page} onlegal={openLegal} />
+					</section>
+				</div>
+			{/each}
 		</div>
 	{/if}
 </dialog>
@@ -309,7 +352,40 @@
 	.sidebar-panel {
 		overflow: clip;
 	}
-	nav {
+	.breadcrumbs {
+		display: flex;
+		align-items: center;
+		gap: 1ch;
+		min-width: 0;
+		pointer-events: none;
+	}
+	.breadcrumbs button {
+		pointer-events: auto;
+		padding-block: var(--space-8);
+		text-transform: inherit;
+		letter-spacing: inherit;
+	}
+	.breadcrumbs button:is(:hover, :focus-visible) {
+		color: var(--bone);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.breadcrumbs [aria-current] {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	@container (width < 380px) {
+		.breadcrumbs {
+			font-size: 11px;
+			letter-spacing: 0;
+			gap: var(--space-4);
+		}
+		.breadcrumbs [aria-current] {
+			white-space: normal;
+		}
+	}
+	.sidebar-panel nav {
 		width: calc(var(--sidebar) - var(--hairline));
 		height: 100%;
 		display: flex;
@@ -360,6 +436,9 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding-block: var(--gutter);
+	}
+	:global(.shell:has(.offline)) ~ dialog .document {
+		margin-top: calc(var(--lh-read) + var(--space-16));
 	}
 	section {
 		width: min(100%, 100cqi - 2 * var(--gutter));
@@ -425,6 +504,23 @@
 	}
 	.link :global(svg) {
 		flex: none;
+	}
+	.legal-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-8) var(--space-24);
+		border-top: var(--hairline) solid var(--rule);
+		padding-top: var(--space-24);
+		margin-bottom: var(--space-32);
+		color: var(--ash);
+		font-size: 13px;
+	}
+	.legal-links button {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.legal-links button:hover {
+		color: var(--signal);
 	}
 	.link small,
 	.legal {

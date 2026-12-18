@@ -2,6 +2,7 @@
 	import '#lib/styles/base.css';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import { MediaQuery } from 'svelte/reactivity';
 	import ShareChat from '#lib/components/ShareChat.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -29,6 +30,22 @@
 	let menuOpen = $state(false);
 	let sidebarMotion = $state<'slide' | 'push'>();
 	const lights = desktop()?.titlebar?.lights;
+	let fullscreen = $state(false);
+	const lightsWidth = $derived(fullscreen ? 0 : lights);
+
+	$effect(() => {
+		if (!lights) return;
+		const win = getCurrentWindow();
+		const check = async () => {
+			fullscreen = await win.isFullscreen();
+		};
+		const resized = win.onResized(check);
+		void check();
+		return () => {
+			void resized.then((unlisten) => unlisten());
+		};
+	});
+
 	const mobile = new MediaQuery('(max-width: 767px)');
 	const sectionTitle = $derived(
 		page.url.pathname === '/models'
@@ -189,8 +206,8 @@
 <div
 	class="window"
 	class:chrome={!!desktop()?.titlebar && tiles.phase !== 'ready'}
-	class:mac={!!lights}
-	style:--lights-width={lights ? lights + 'px' : undefined}
+	class:mac={!!lightsWidth}
+	style:--lights-width={lightsWidth ? lightsWidth + 'px' : undefined}
 >
 	{#if desktop()?.titlebar && tiles.phase !== 'ready'}
 		<Titlebar />

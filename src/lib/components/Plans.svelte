@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { licensePlans, type PlanCatalog } from '#lib/license.ts';
 	import Icon from './Icon.svelte';
+	import { legalPages, type OpenLegal } from './Legal.svelte';
 
-	let { onlicense }: { onlicense: () => void } = $props();
+	let { onlicense, onlegal }: { onlicense: () => void; onlegal: OpenLegal } = $props();
 	let catalog = $state(licensePlans());
 </script>
 
@@ -61,6 +62,25 @@
 			</article>
 		{/each}
 	</div>
+	{@const notes = data.footnotes ?? (data.footnote ? [{ marker: '*', text: data.footnote }] : [])}
+	{#if notes.length}
+		<div class="footnotes muted">
+			{#each notes as note}
+				{@const link = !data.offline && note.link}
+				{@const start = link ? note.text.indexOf(link.label) : -1}
+				{#if link && start >= 0}
+					<p>
+						{note.marker}
+						{note.text.slice(0, start)}<a href={link.url} target="_blank" rel="noopener noreferrer"
+							>{link.label}</a
+						>{note.text.slice(start + link.label.length)}
+					</p>
+				{:else}
+					<p>{note.marker} {note.text}</p>
+				{/if}
+			{/each}
+		</div>
+	{/if}
 	{@render extra(data)}
 {:catch}
 	{@render retry('Couldn’t load plans.')}
@@ -102,13 +122,22 @@
 		<div class="faq">
 			<h3>{data.faq.title}</h3>
 			{#each data.faq.items as item}
+				{@const link = !data.offline && item.link}
 				<details>
 					<summary>{item.question}<Icon name="chevron" size={12} /></summary>
 					<div class="answer">
-						<p class="muted">{item.answer}</p>
-						{#if item.link && !data?.offline}
-							<a href={item.link.url} target="_blank" rel="noopener noreferrer">
-								{item.link.label}<Icon name="externalLink" size={14} />
+						{#if link && item.answer.includes(link.label)}
+							{@const [before, after] = item.answer.split(link.label)}
+							<p class="muted">
+								{before}<a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a
+								>{after}
+							</p>
+						{:else}
+							<p class="muted">{item.answer}</p>
+						{/if}
+						{#if link && !item.answer.includes(link.label)}
+							<a href={link.url} target="_blank" rel="noopener noreferrer">
+								{link.label}<Icon name="externalLink" size={14} />
 							</a>
 						{/if}
 					</div>
@@ -116,20 +145,40 @@
 			{/each}
 		</div>
 	{/if}
-	{#if data?.legal}
-		<p class="terms muted">
-			{#each data.legal as part}{#if typeof part === 'string'}{part}{:else if data?.offline}{part.label}{:else}<a
-						href={part.url}
-						target="_blank"
-						rel="noopener noreferrer">{part.label}</a
-					>{/if}{/each}
-		</p>
-	{/if}
+	<p class="terms muted">
+		{#if data?.legal && !data.offline}
+			{#each data.legal as part}
+				{#if typeof part === 'string'}{part}{:else}
+					{@const page = legalPages.find((item) => part.url === 'https://tiles.run/' + item.id)}
+					{#if page}<button onclick={(event) => onlegal(page.id, event.currentTarget)}
+							>{part.label}</button
+						>{:else}{part.label}{/if}
+				{/if}
+			{/each}
+		{:else}
+			By downloading or subscribing, you agree to the <button
+				onclick={(event) => onlegal('terms', event.currentTarget)}>terms</button
+			>,
+			<button onclick={(event) => onlegal('privacy', event.currentTarget)}>privacy statement</button
+			>, and
+			<button onclick={(event) => onlegal('refund-policy', event.currentTarget)}
+				>refund policy</button
+			>.
+		{/if}
+	</p>
 {/snippet}
 
 <style>
 	.sponsor .plate[aria-disabled='true'] {
 		opacity: 0.5;
+	}
+	.footnotes {
+		display: grid;
+		gap: var(--space-4);
+		overflow-wrap: anywhere;
+		margin-top: var(--space-16);
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
 	}
 	.faq {
 		margin-top: calc(2 * var(--space-32));
@@ -171,19 +220,24 @@
 		padding: 0 var(--space-24) var(--space-16) 0;
 		user-select: text;
 	}
-	.answer a {
+	.answer > a {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-4);
 		margin-top: var(--space-12);
 	}
+	.footnotes a,
 	.answer a,
-	.terms a {
+	.terms button {
 		text-underline-offset: 3px;
 	}
+	.footnotes a:hover,
 	.answer a:hover,
-	.terms a:hover {
+	.terms button:hover {
 		color: var(--signal);
+	}
+	.terms button {
+		text-decoration: underline;
 	}
 	.terms {
 		margin-top: var(--space-24);
