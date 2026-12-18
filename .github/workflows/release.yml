@@ -26,7 +26,7 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" "tiles-ui-${GITHUB_REF_NAME}.tar.gz" --title "${GITHUB_REF_NAME}" --generate-notes
+        run: gh release upload --clobber "${GITHUB_REF_NAME}" "tiles-ui-${GITHUB_REF_NAME}.tar.gz"
 
   # the desktop app, with the UI built into it. unsigned for now
   desktop-linux:
@@ -58,7 +58,7 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${GITHUB_REF_NAME}" "tiles-desktop-${GITHUB_REF_NAME}-x86_64-linux.tar.gz"
+        run: gh release upload --clobber "${GITHUB_REF_NAME}" "tiles-desktop-${GITHUB_REF_NAME}-x86_64-linux.tar.gz"
 
   desktop-macos:
     needs: release
@@ -88,4 +88,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${GITHUB_REF_NAME}" "tiles-desktop-${GITHUB_REF_NAME}-macos.zip"
+        run: gh release upload --clobber "${GITHUB_REF_NAME}" "tiles-desktop-${GITHUB_REF_NAME}-macos.zip"
