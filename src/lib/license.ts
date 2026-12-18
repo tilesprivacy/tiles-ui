@@ -20,6 +20,7 @@ export type PlanCatalog = {
 	description: string;
 	plans: Plan[];
 	footnote?: string;
+	footnotes?: { marker: string; text: string }[];
 	offline: boolean;
 	license?: { prompt: string; ctaLabel: string };
 	sponsor?: { title: string; description: string; ctaLabel: string; url?: string };

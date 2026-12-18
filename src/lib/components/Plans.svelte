@@ -61,8 +61,13 @@
 			</article>
 		{/each}
 	</div>
-	{#if data.footnote}
-		<p class="footnote muted">* {data.footnote}</p>
+	{@const notes = data.footnotes ?? (data.footnote ? [{ marker: '*', text: data.footnote }] : [])}
+	{#if notes.length}
+		<div class="footnotes muted">
+			{#each notes as note}
+				<p>{note.marker} {note.text}</p>
+			{/each}
+		</div>
 	{/if}
 	{@render extra(data)}
 {:catch}
@@ -143,7 +148,10 @@
 	.sponsor .plate[aria-disabled='true'] {
 		opacity: 0.5;
 	}
-	.footnote {
+	.footnotes {
+		display: grid;
+		gap: var(--space-4);
+		overflow-wrap: anywhere;
 		margin-top: var(--space-16);
 		font-size: var(--fs-body);
 		line-height: var(--lh-small);
