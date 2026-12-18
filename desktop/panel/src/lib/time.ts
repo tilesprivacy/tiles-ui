@@ -6,8 +6,8 @@ const DAY = 24 * HOUR;
  * not Intl.RelativeTimeFormat, its "3 days ago" is wider than the column. these
  * sit in a right-aligned tabular column, so they stay as short as they can
  */
-export function relativeTime(ms: number): string {
-  const elapsed = Date.now() - ms;
+export function relativeTime(ms: number, now = Date.now()): string {
+  const elapsed = now - ms;
 
   // a clock skew or a seed written a moment ahead
   if (elapsed < MINUTE) return "now";
@@ -17,5 +17,5 @@ export function relativeTime(ms: number): string {
   const days = Math.floor(elapsed / DAY);
   if (days < 7) return `${days}d`;
 
-  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }

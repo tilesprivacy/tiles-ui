@@ -3,7 +3,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use super::{sessions, tray};
-use objc2_quartz_core::kCACornerCurveContinuous;
+use objc2_core_graphics::CGMutablePath;
+use objc2_quartz_core::{CAShapeLayer, CATransaction};
+use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tauri_nspanel::objc2_app_kit::{NSAnimatablePropertyContainer, NSAnimationContext, NSScreen};
 use tauri_nspanel::objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize};
@@ -31,8 +33,7 @@ use class::TilesPanel;
 
 pub const LABEL: &str = "panel";
 
-/// must equal `--radius-panel` in tokens.css, both clip the same edge
-const CORNER_RADIUS: f64 = 10.0;
+const CUT: f64 = 10.0;
 
 const EDGE_MARGIN: f64 = 8.0;
 
@@ -109,25 +110,40 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     );
 
     panel.set_has_shadow(true);
-    round_corners(&panel);
+    cut_corner(&panel);
 
     Ok(())
 }
 
-/// cornerRadius alone leaves subviews square, masksToBounds collapses them,
-/// continuous is the squircle rather than a circular arc
-fn round_corners(panel: &PanelHandle<tauri::Wry>) {
-    let content_view = panel.content_view();
-    content_view.setWantsLayer(true);
-
-    let Some(layer) = content_view.layer() else {
-        return;
+fn cut_corner(panel: &PanelHandle<tauri::Wry>) {
+    let view = panel.content_view();
+    view.setWantsLayer(true);
+    let Some(layer) = view.layer() else { return };
+    let bounds = view.bounds();
+    let (w, h) = (bounds.size.width, bounds.size.height);
+    // the mask has its own unflipped coordinate system
+    let points = [
+        NSPoint::new(0.0, 0.0),
+        NSPoint::new(w - CUT, 0.0),
+        NSPoint::new(w, CUT),
+        NSPoint::new(w, h),
+        NSPoint::new(0.0, h),
+    ];
+    let path = CGMutablePath::new();
+    // the slice stays live through the call and a null transform is identity
+    unsafe {
+        CGMutablePath::add_lines(Some(&path), std::ptr::null(), points.as_ptr(), points.len())
     };
-
-    layer.setCornerRadius(CORNER_RADIUS);
-    layer.setMasksToBounds(true);
-    // extern static
-    layer.setCornerCurve(unsafe { kCACornerCurveContinuous });
+    CGMutablePath::close_subpath(Some(&path));
+    CATransaction::begin();
+    CATransaction::setDisableActions(true);
+    let mask = CAShapeLayer::new();
+    mask.setFrame(bounds);
+    mask.setPath(Some(&path));
+    // a fresh mask has no superlayer and cannot form a cycle
+    unsafe { layer.setMask(Some(&mask)) };
+    CATransaction::commit();
+    panel.as_panel().invalidateShadow();
 }
 
 /// an unshown WKWebView has rasterised nothing, so the first orderFront would
@@ -416,4 +432,44 @@ fn set_height(app: &AppHandle, requested: f64) {
         ),
         true,
     );
+    cut_corner(&panel);
+}
+
+#[tauri::command]
+pub fn open_devices(app: AppHandle) {
+    hide(&app);
+    crate::window::open_at(&app, "/devices");
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct LinkedDevice {
+    user_id: String,
+    username: Option<String>,
+}
+
+#[tauri::command]
+pub async fn linked_devices() -> Result<Vec<LinkedDevice>, String> {
+    #[derive(serde::Deserialize)]
+    struct Response {
+        data: Vec<LinkedDevice>,
+    }
+    let response = super::remote::post("peers/list-linked-devices", json!({})).await?;
+    let body = response.text().await.map_err(|e| e.to_string())?;
+    serde_json::from_str::<Response>(&body)
+        .map(|response| response.data)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn sync_device(app: AppHandle, did: String) -> Result<(), String> {
+    super::remote::post("net/start-network", json!({})).await?;
+    super::remote::post("net/sync-with-device", json!({"handle": did})).await?;
+    sessions::refresh(&app).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn revoke_device(did: String) -> Result<(), String> {
+    super::remote::post("peers/revoke", json!({"peer_did": did})).await?;
+    Ok(())
 }

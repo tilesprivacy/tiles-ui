@@ -1,42 +1,23 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { onDestroy } from "svelte";
-
+  import Icon from "../../../../src/lib/components/Icon.svelte";
+  import DeviceMark from "../lib/DeviceMark.svelte";
+  import { links, deviceCode, deviceName, refreshLinks } from "../lib/devices.svelte";
   import Avatar from "../lib/Avatar.svelte";
-  import Chevron from "../lib/Chevron.svelte";
-  import Chip from "../lib/Chip.svelte";
-  import CopyMark from "../lib/CopyMark.svelte";
   import Footer from "../lib/Footer.svelte";
   import HandleField from "../lib/HandleField.svelte";
   import Masthead, { type Mode } from "../lib/Masthead.svelte";
-  import ProviderMark from "../lib/ProviderMark.svelte";
   import Row from "../lib/Row.svelte";
   import SessionList from "../lib/SessionList.svelte";
   import Switch from "../lib/Switch.svelte";
-  import Zone from "../lib/Zone.svelte";
-  import { Copier } from "../lib/copy.svelte";
   import { contextLabel, describe } from "../lib/model";
   import { nav } from "../nav.svelte";
-  import {
-    account,
-    atproto,
-    health,
-    held,
-    inference,
-    remote,
-    sessions,
-    truncateMiddle,
-  } from "../state.svelte";
+  import { account, atproto, health, held, inference, remote, sessions } from "../state.svelte";
 
-  /** how many fit under the masthead before the panel gets tall */
   const PREVIEW = 3;
 
-  const copier = new Copier();
-  onDestroy(() => copier.dispose());
-
+  let failure = $state("");
   let sharePending = $state(false);
-  /** what the share was asked for, worn until the daemon reports the same */
-  let wanted = $state<boolean | null>(null);
   /** the call itself, which is the only window a second click is swallowed in */
   let inflight = $state(false);
   /** what the daemon was last asked for, held until the power state gets there */
@@ -65,7 +46,7 @@
       case "starting":
         return "Connecting";
       case "up":
-        return health.value.version;
+        return health.value.version.replace(/^v?/, "v");
     }
   });
 
@@ -76,52 +57,20 @@
     if (context) parts.push(`${contextLabel(context)} context`);
     if (model?.format) parts.push(model.format);
 
-    return parts.join(" · ");
+    return parts.join("  ·  ");
   });
 
-  const identity = $derived.by(() => {
-    switch (account.value.state) {
-      case "local":
-        return {
-          name: account.value.nickname,
-          title: account.value.nickname,
-          sub: truncateMiddle(account.value.did, 16, 6),
-        };
-      case "none":
-        return { name: "?", title: "No account yet", sub: "Run tiles account create" };
-      case "unknown":
-        return { name: "?", title: "—", sub: "" };
-    }
-  });
-
+  const nickname = $derived(
+    account.value.state === "local"
+      ? account.value.nickname
+      : account.value.state === "none"
+        ? "No account yet"
+        : "…",
+  );
   const kept = held(
     () => atproto.value,
     (at) => (at.state === "session" ? at : null),
   );
-
-  const atmosphere = $derived.by(() => {
-    if (atproto.value.state === "pending") {
-      return {
-        name: atproto.value.handle,
-        title: `@${atproto.value.handle}`,
-        sub: "Waiting for your browser",
-        avatar: null,
-      };
-    }
-
-    const session = atproto.value.state === "none" ? null : kept.value;
-    if (session === null) {
-      return { name: "?", title: "Not connected", sub: "", avatar: null };
-    }
-
-    const name = session.displayName?.trim() || null;
-    return {
-      name: name ?? session.handle,
-      title: name ?? `@${session.handle}`,
-      sub: name ? `@${session.handle}` : truncateMiddle(session.did, 16, 6),
-      avatar: session.avatar ?? null,
-    };
-  });
 
   const signedOut = $derived(atproto.value.state === "none");
   const signingIn = $derived(atproto.value.state === "pending");
@@ -170,10 +119,8 @@
   // pushing would show exactly what is already on screen
   const hasMore = $derived(recent.length > PREVIEW);
 
-  // the proxy forwards straight to the local server, so a ticket handed out
-  // with inference down answers nothing
   const canShare = $derived(power === "on");
-  const sharing = $derived(remote.value.state === "sharing" ? remote.value : null);
+  const sharing = $derived(remote.value.state === "sharing");
 
   // plain, not state: the effect below writes it, and depending on its own
   // write would make it run itself a second time
@@ -201,96 +148,82 @@
     // a click while the daemon is still working reverses the request rather
     // than being swallowed, so the switch is never stuck waiting
     const next = (request ?? (on ? "on" : "off")) === "on" ? "off" : "on";
+    failure = "";
     request = next;
     sawStarting = false;
     inflight = true;
     try {
       await invoke("inference_set", { on: next === "on" });
-    } catch (err) {
-      console.error("[inference]", err);
+    } catch {
+      failure = "Couldn’t switch inference. Try again.";
       request = null;
     } finally {
       inflight = false;
     }
   }
 
-  // inference going down takes the share with it, rather than leaving a ticket
-  // pointing at an engine that is not there. only on a confirmed off, never on
-  // the unknown the panel opens with
   $effect(() => {
-    if (power === "on") {
-      unshared = false;
-      return;
-    }
-    if (power !== "off" || sharing === null || sharePending || unshared) return;
+    if (power === "on") unshared = false;
+    if (power !== "off" || !sharing || unshared || sharePending) return;
     unshared = true;
-    void share();
+    void share(false);
   });
 
-  $effect(() => {
-    if (wanted === null || remote.value.state === "unknown") return;
-    if ((sharing !== null) === wanted) wanted = null;
-  });
-
-  async function share() {
-    if (sharePending || (!canShare && sharing === null)) return;
-    // the switch flips on the click and the ticket line comes with it, rather
-    // than the row sitting still while the daemon mints one
-    const next = sharing === null;
-    wanted = next;
+  async function share(on: boolean) {
+    if (sharePending) return;
     sharePending = true;
+    failure = "";
     try {
-      await invoke("remote_set", { on: next });
-    } catch (err) {
-      console.error("[remote]", err);
-      wanted = null;
+      await invoke("remote_set", { on });
+    } catch {
+      failure = "Couldn’t change compute sharing. Try again.";
     } finally {
       sharePending = false;
+    }
+  }
+
+  async function openDevices() {
+    try {
+      await invoke("open_devices");
+    } catch {
+      failure = "Couldn’t open device settings.";
     }
   }
 </script>
 
 <Masthead {mode} {on} pending={busy} disabled={health.value.state !== "up"} ontoggle={toggle} />
-
-<Zone label="Accounts">
-  <h3 class="account">Tiles Account</h3>
+{#if failure}<p role="alert" class="error">{failure}</p>{/if}
+<h2 class="label">Accounts</h2>
+<div class="accounts">
   <Row
     size="large"
-    title={identity.title}
-    sub={identity.sub}
-    submono={account.value.state === "local"}
+    title="Tiles account"
+    sub={nickname}
     dimmed={account.value.state !== "local"}
-    onselect={account.value.state === "local" ? () => nav.push("account") : undefined}
+    onselect={() => nav.push("account")}
   >
-    {#snippet leading()}
-      <Avatar nickname={identity.name} />
-    {/snippet}
-    {#snippet trailing()}
-      {#if account.value.state === "local"}<Chevron />{/if}
-    {/snippet}
+    {#snippet leading()}<Avatar {nickname} />{/snippet}
+    {#snippet trailing()}<Icon name="forward" />{/snippet}
   </Row>
-
-  <h3 class="account">Atmosphere Account</h3>
   <Row
     size="large"
-    title={atmosphere.title}
-    sub={atmosphere.sub}
-    submono={signedIn}
+    title="Atmosphere account"
+    sub={signedOut
+      ? "Not connected"
+      : signingIn
+        ? "Waiting for your browser"
+        : kept.value
+          ? "@" + kept.value.handle
+          : "Connecting…"}
     dimmed={waiting}
     onselect={enterAtmosphere}
   >
-    {#snippet leading()}
-      <Avatar nickname={atmosphere.name} src={atmosphere.avatar} />
-    {/snippet}
+    {#snippet leading()}<Avatar nickname="@" />{/snippet}
     {#snippet trailing()}
-      {#if signedOut}
-        <span class="signin" data-open={drawer}>Sign in</span>
-      {:else if signedIn}
-        <Chevron />
-      {/if}
+      {#if signedOut}<span class="signin" data-open={drawer}>Sign in</span>
+      {:else if signedIn}<Icon name="forward" />{/if}
     {/snippet}
   </Row>
-
   <div class="drawer" data-open={drawer || signingIn}>
     <div class="drawer__clip" inert={!drawer && !signingIn}>
       <div class="drawer__body">
@@ -304,115 +237,139 @@
       </div>
     </div>
   </div>
-</Zone>
-
-<Zone label="Model" dimmed={!canShare}>
-  {#if model}
-    <Row
-      size="large"
-      title={model.name}
-      sub={modelSub}
-      submono
-      dimmed={!canShare}
-      onselect={canShare ? () => nav.push("model") : undefined}
-    >
-      {#snippet leading()}
-        <ProviderMark provider={model.provider} />
-      {/snippet}
-      {#snippet trailing()}
-        {#if model.quant}<Chip text={model.quant} />{/if}
-        <Chevron />
-      {/snippet}
-    </Row>
-  {:else}
-    <Row size="large" title="No model configured" sub="Run tiles model use" dimmed>
-      {#snippet leading()}
-        <ProviderMark provider="generic" />
-      {/snippet}
-    </Row>
-  {/if}
-</Zone>
-
-<Zone label="Chats">
-  {#if recent.length > 0}
-    <SessionList sessions={recent.slice(0, PREVIEW)} />
-    {#if hasMore}
-      <Row title="All chats" tone="signal" onselect={() => nav.push("sessions")}>
-        {#snippet trailing()}
-          <Chip text={String(recent.length)} />
-          <Chevron />
-        {/snippet}
-      </Row>
-    {/if}
-  {:else}
-    <Row title={sessions.value.state === "ready" ? "No chats yet" : "—"} dimmed />
-  {/if}
-</Zone>
-
-<Zone label="Share your compute" dimmed={!canShare}>
-  <Row title="Remote inference" dimmed={!canShare || remote.value.state === "unknown"}>
+</div>
+<div class="rule"></div>
+<h2 class="label">Model</h2>
+<div class="model">
+  <Row
+    size="large"
+    title={model?.name || "No model configured"}
+    sub={model ? modelSub : "Run tiles model use"}
+    submono
+    dimmed={!canShare || !model}
+    onselect={() => nav.push("model")}
+  >
+    {#snippet leading()}<span class="chip"><Icon name="chip" size={12} /></span>{/snippet}
     {#snippet trailing()}
-      <Switch
-        on={canShare && (wanted ?? sharing !== null)}
-        disabled={!canShare}
-        size="small"
-        glow={false}
-        label="Remote inference"
-        onchange={share}
-      />
+      {#if model?.quant}<span class="quant code">{model.quant}</span>{/if}
+      <Icon name="forward" />
     {/snippet}
   </Row>
-  {#if canShare && sharing}
-    <Row
-      key="Ticket"
-      mono
-      title={truncateMiddle(sharing.ticket, 20, 8)}
-      onselect={() => copier.copy(sharing.ticket)}
-    >
-      {#snippet inline()}
-        <CopyMark copied={copier.copied} />
-      {/snippet}
-    </Row>
-  {:else if canShare && wanted === true}
-    <Row key="Ticket">
-      {#snippet inline()}
-        <span class="ticket-skeleton" aria-label="Minting a ticket"></span>
-      {/snippet}
-    </Row>
-  {/if}
-</Zone>
-
+</div>
+<div class="rule"></div>
+<h2 class="label">Recent chats</h2>
+{#if recent.length}
+  <SessionList sessions={recent.slice(0, PREVIEW)} />
+  {#if hasMore}<Row title="All chats" tone="signal" onselect={() => nav.push("sessions")} />{/if}
+{:else}
+  <Row title={sessions.value.state === "ready" ? "No chats yet" : "…"} dimmed />
+{/if}
+<div class="rule"></div>
+<div class="share">
+  Share this device’s compute
+  <Switch
+    label="Share this device’s compute"
+    on={sharing}
+    pending={sharePending}
+    disabled={sharePending || remote.value.state === "unknown" || (!canShare && !sharing)}
+    onchange={() => (sharing ? nav.push("stop") : share(true))}
+  />
+</div>
+<h2 class="label">Linked devices</h2>
+{#if links.unavailable}
+  <Row title="Couldn’t load devices. Retry" onselect={refreshLinks} />
+{:else}
+  <div class="devices">
+    {#each links.list as device (device.user_id)}
+      {@const name = deviceName(device)}
+      <Row
+        size="large"
+        title={name}
+        sub={"TRUSTED  ·  " + deviceCode(device)}
+        submono
+        onselect={() => {
+          links.selected = device;
+          nav.push("device");
+        }}
+      >
+        {#snippet leading()}<DeviceMark {name} />{/snippet}
+        {#snippet trailing()}<Icon name="forward" />{/snippet}
+      </Row>
+    {/each}
+  </div>
+{/if}
+<div class="connect"><Row title="Connect a Device" onselect={openDevices} /></div>
+<div class="rule"></div>
 <Footer {note} alert={health.value.state === "down"} />
 
 <style>
-  .account {
+  .accounts :global(.row),
+  .model :global(.row),
+  .devices :global(.row) {
+    gap: 12px;
+  }
+  .accounts :global(.row:first-child) {
+    min-height: 63px;
+  }
+  .accounts :global(.row) {
+    min-height: 55px;
+    padding-right: 6px;
+  }
+  .accounts :global(.row__main) {
+    gap: 1px;
+  }
+  .accounts :global(.row__sub) {
+    line-height: 20px;
+  }
+  .accounts :global(.row__title),
+  .model :global(.row__title),
+  .share {
+    font-weight: 600;
+  }
+  .accounts :global(.row > svg),
+  .model :global(.row > svg),
+  .devices :global(.row > svg) {
+    color: var(--slate);
+    margin-left: -4px;
+    transform: scale(0.75);
+  }
+  .model :global(.row__sub),
+  .devices :global(.row__sub) {
+    white-space: pre;
+    letter-spacing: var(--tracking-chip);
+  }
+  .chip {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    color: var(--signal);
+  }
+  .quant {
+    background: var(--void);
+    padding: 3px 8px;
+    min-width: 32px;
+    text-align: center;
+  }
+  .share {
+    height: 38px;
+    padding: 0 16px;
     display: flex;
     align-items: center;
-    gap: 7px;
-    margin-bottom: 5px;
-    padding: 0 var(--pad-x);
-    color: var(--slate);
-    font-size: var(--fs-chip);
-    font-weight: 500;
-    letter-spacing: var(--tracking-chip);
-    opacity: 0.8;
+    justify-content: space-between;
   }
-
-  .account::after {
-    content: "";
-    flex: 1;
-    height: var(--hairline);
-    background: var(--rule);
+  .devices :global(.row__main) {
+    gap: 4px;
   }
-
-  .account:not(:first-of-type) {
-    margin-top: 9px;
+  .devices :global(.row__title) {
+    font: 600 16px/24px var(--font-ui);
   }
-
-  .account:first-of-type {
-    margin-top: 4px;
+  .devices :global(img) {
+    margin-right: -2px;
   }
-
+  .connect :global(.row) {
+    min-height: 38px;
+    padding-inline: 12px;
+  }
   .signin {
     flex: none;
     --cut: 3px;
@@ -455,30 +412,5 @@
     padding-top: 5px;
     color: var(--alert);
     font-size: var(--fs-label);
-  }
-
-  /* the ticket's own line, at the width the truncated one lands on */
-  .ticket-skeleton {
-    width: 186px;
-    height: 11px;
-    background: var(--slate);
-    animation: ticket-pulse 1.4s ease-in-out infinite;
-  }
-
-  @keyframes ticket-pulse {
-    0%,
-    100% {
-      opacity: 0.35;
-    }
-    50% {
-      opacity: 0.75;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .ticket-skeleton {
-      opacity: 0.5;
-      animation: none;
-    }
   }
 </style>

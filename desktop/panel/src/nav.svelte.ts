@@ -1,4 +1,5 @@
-export type ViewId = "root" | "account" | "atmosphere" | "sessions" | "model";
+export type ViewId =
+  "root" | "account" | "atmosphere" | "sessions" | "model" | "device" | "revoke" | "stop";
 
 /** views are pushed onto the root, never replacing it */
 class Nav {

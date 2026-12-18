@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Chevron from "./Chevron.svelte";
+  import Icon from "../../../../src/lib/components/Icon.svelte";
   import Info from "./Info.svelte";
 
   interface Props {
@@ -13,7 +13,7 @@
 
 <div class="navbar">
   <button class="navbar__back" aria-label="Back" onclick={onback}>
-    <Chevron dir="back" />
+    <Icon name="back" />
   </button>
   <span class="navbar__title">{title}</span>
   {#if info}<Info text={info} />{/if}
@@ -21,32 +21,20 @@
 
 <style>
   .navbar {
-    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
     height: var(--h-nav);
-    padding: 0 var(--pad-x);
+    padding: 8px;
+    border-bottom: 1px solid var(--rule);
   }
-
   .navbar__back {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 20px;
-    height: 20px;
-    border: none;
-    background: transparent;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
   }
-
-  .navbar__back:hover {
-    color: var(--signal);
-  }
-
   .navbar__title {
-    font-size: var(--fs-title);
-    font-weight: 500;
-    color: var(--bone);
+    font: 600 16px/24px var(--font-ui);
   }
 </style>

@@ -22,9 +22,13 @@ serde = { version = "1", features = ["derive", "rc"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", rev = "c9ec2130422200f0863b23dfdad02b133a529b07" }
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "objc2"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGPath", "CGAffineTransform"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = [
     "std",
     "CALayer",
+    "CAShapeLayer",
+    "CATransaction",
+    "objc2-core-graphics",
     "objc2-core-foundation",
 ] }
 core-foundation = "0.10"

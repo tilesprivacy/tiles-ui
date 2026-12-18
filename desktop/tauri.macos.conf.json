@@ -9,7 +9,7 @@
 			{
 				"label": "panel",
 				"url": "panel/index.html",
-				"width": 380,
+				"width": 400,
 				"height": 170,
 				"decorations": false,
 				"resizable": false,
