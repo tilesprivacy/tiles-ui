@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { licensePlans, type PlanCatalog } from '#lib/license.ts';
 	import Icon from './Icon.svelte';
+	import { legalPages, type OpenLegal } from './Legal.svelte';
 
-	let { onlicense }: { onlicense: () => void } = $props();
+	let { onlicense, onlegal }: { onlicense: () => void; onlegal: OpenLegal } = $props();
 	let catalog = $state(licensePlans());
 </script>
 
@@ -65,7 +66,18 @@
 	{#if notes.length}
 		<div class="footnotes muted">
 			{#each notes as note}
-				<p>{note.marker} {note.text}</p>
+				{@const link = !data.offline && note.link}
+				{@const start = link ? note.text.indexOf(link.label) : -1}
+				{#if link && start >= 0}
+					<p>
+						{note.marker}
+						{note.text.slice(0, start)}<a href={link.url} target="_blank" rel="noopener noreferrer"
+							>{link.label}</a
+						>{note.text.slice(start + link.label.length)}
+					</p>
+				{:else}
+					<p>{note.marker} {note.text}</p>
+				{/if}
 			{/each}
 		</div>
 	{/if}
@@ -133,15 +145,27 @@
 			{/each}
 		</div>
 	{/if}
-	{#if data?.legal}
-		<p class="terms muted">
-			{#each data.legal as part}{#if typeof part === 'string'}{part}{:else if data?.offline}{part.label}{:else}<a
-						href={part.url}
-						target="_blank"
-						rel="noopener noreferrer">{part.label}</a
-					>{/if}{/each}
-		</p>
-	{/if}
+	<p class="terms muted">
+		{#if data?.legal && !data.offline}
+			{#each data.legal as part}
+				{#if typeof part === 'string'}{part}{:else}
+					{@const page = legalPages.find((item) => part.url === 'https://tiles.run/' + item.id)}
+					{#if page}<button onclick={(event) => onlegal(page.id, event.currentTarget)}
+							>{part.label}</button
+						>{:else}{part.label}{/if}
+				{/if}
+			{/each}
+		{:else}
+			By downloading or subscribing, you agree to the <button
+				onclick={(event) => onlegal('terms', event.currentTarget)}>terms</button
+			>,
+			<button onclick={(event) => onlegal('privacy', event.currentTarget)}>privacy statement</button
+			>, and
+			<button onclick={(event) => onlegal('refund-policy', event.currentTarget)}
+				>refund policy</button
+			>.
+		{/if}
+	</p>
 {/snippet}
 
 <style>
@@ -202,13 +226,18 @@
 		gap: var(--space-4);
 		margin-top: var(--space-12);
 	}
+	.footnotes a,
 	.answer a,
-	.terms a {
+	.terms button {
 		text-underline-offset: 3px;
 	}
+	.footnotes a:hover,
 	.answer a:hover,
-	.terms a:hover {
+	.terms button:hover {
 		color: var(--signal);
+	}
+	.terms button {
+		text-decoration: underline;
 	}
 	.terms {
 		margin-top: var(--space-24);
