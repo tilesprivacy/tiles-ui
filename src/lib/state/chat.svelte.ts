@@ -1,6 +1,7 @@
 import { goto } from '$app/navigation';
 import { api, ApiError, stream } from '#lib/api.ts';
 import { apply, type Turn } from '#lib/pi.ts';
+import { compute, type Connection } from '#lib/state/compute.svelte.ts';
 import { sessions } from '#lib/state/sessions.svelte.ts';
 import { tiles } from '#lib/state/tiles.svelte.ts';
 import { toasts } from '#lib/state/toasts.svelte.ts';
@@ -11,7 +12,15 @@ class Conversation {
 	streaming = $state(false);
 	#controller: AbortController | null = null;
 
-	constructor(readonly id: string) {}
+	// agent/state has no port, so a reloaded chat must establish its route again
+	#route: Connection | null | undefined;
+
+	constructor(
+		readonly id: string,
+		route?: Connection | null
+	) {
+		this.#route = route;
+	}
 
 	async load() {
 		const { chats } = await api<{ chats: Chat[] }>(`session/${this.id}/chats`);
@@ -34,12 +43,17 @@ class Conversation {
 	// returns false when nothing was sent
 	async send(text: string, retry = false) {
 		const prompt = text.trim();
-		if (!prompt || this.streaming) return false;
+		if (!prompt || chats.busy) return false;
+		const target = compute.connection;
+		if (target && !compute.available(target)) {
+			toasts.show(target.error || 'Connecting to the compute device…');
+			return false;
+		}
 		this.streaming = true;
 		sessions.ensure(this.id, prompt);
 		sessions.busy.add(this.id);
-		// Pi is in another chat, or lost this one when Tiles restarted
-		if (!(await this.#inPi()) && !(await this.#resume())) {
+		const inPi = this.#route === target && (!this.turns.length || (await this.#inPi()));
+		if ((!inPi && !(await this.#resume(target))) || !compute.available(target)) {
 			this.streaming = false;
 			sessions.busy.delete(this.id);
 			sessions.load();
@@ -53,6 +67,7 @@ class Conversation {
 			messages: [],
 			tools: {},
 			phase: 'waiting',
+			remote: !!target,
 			since: Date.now(),
 			state: 'streaming'
 		};
@@ -62,9 +77,11 @@ class Conversation {
 		let listed = false;
 		this.#controller = new AbortController();
 		// keeps the status line's loading state fresh
-		const loading = setInterval(() => {
-			if (live.phase === 'waiting' && tiles.model?.state !== 'loaded') tiles.ping();
-		}, 1500);
+		const loading = target
+			? undefined
+			: setInterval(() => {
+					if (live.phase === 'waiting' && tiles.model?.state !== 'loaded') tiles.ping();
+				}, 1500);
 		try {
 			for await (const { event, data } of stream('agent/prompt', {
 				method: 'POST',
@@ -111,9 +128,10 @@ class Conversation {
 	}
 
 	// Pi goes on with it in a fresh session, the daemon hands Pi the chat so far
-	async #resume() {
+	async #resume(target: Connection | null) {
 		try {
-			await api('session/resume', 'POST', { session_id: this.id });
+			await api('session/resume', 'POST', { session_id: this.id, remote: !!target });
+			this.#route = target;
 			chats.live = this;
 			return true;
 		} catch (err) {
@@ -138,11 +156,26 @@ class Chats {
 	// the chat Pi is in, any other one is resumed on its next message
 	live = $state<Conversation | null>(null);
 
+	starting = $state(false);
+	busy = $derived(this.starting || sessions.busy.size > 0);
+
 	async start(text: string) {
-		const { id } = await api<{ id: string }>('session/new', 'POST');
-		this.live = new Conversation(id);
-		await goto(`/chat/${id}`);
-		this.live.send(text);
+		if (this.busy) return false;
+		const target = compute.connection;
+		if (!compute.available(target)) return false;
+		this.starting = true;
+		let session: { id: string };
+		try {
+			session = await api('session/new', 'POST', { remote: !!target });
+		} finally {
+			this.starting = false;
+		}
+		if (!compute.available(target)) return false;
+		const conversation = new Conversation(session.id, target);
+		this.live = conversation;
+		void conversation.send(text);
+		await goto(`/chat/${session.id}`);
+		return true;
 	}
 
 	// Pi may still be in it after a reload

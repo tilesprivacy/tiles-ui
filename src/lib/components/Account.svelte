@@ -154,6 +154,9 @@
 			</div>
 			<p class="muted">{detail}</p>
 		</div>
+		{#if kind === 'free' && onpage}
+			<button class="plate mono-label" onclick={() => onpage('License')}>Activate license</button>
+		{/if}
 		{#if action}
 			<button class="plate" class:mono-label={kind === 'free'} onclick={click}>{action}</button>
 		{:else if kind === 'active'}
@@ -282,7 +285,7 @@
 			{#await licenseStatus()}
 				<p class="muted" role="status">Checking your plan…</p>
 			{:then status}
-				<section>
+				<section class:upgrade={status === 'free' && !tiles.atproto}>
 					<h2 class="mono-label muted">{status === 'free' ? 'Upgrade Tiles' : 'Tiles plan'}</h2>
 					{#if status === 'free'}
 						{@render plan(
@@ -304,13 +307,6 @@
 						)}
 					{/if}
 				</section>
-				{#if status === 'free'}
-					<div class="upgrade">
-						<b>Activate Tiles Upgrade</b><button class="plate" onclick={() => onpage('License')}
-							>Enter license key</button
-						>
-					</div>
-				{/if}
 			{:catch err}
 				<section>
 					<h2 class="mono-label muted">Tiles plan</h2>
@@ -366,15 +362,15 @@
 {/if}
 
 <style>
-	.plan,
 	.upgrade {
+		margin-top: 2px;
+	}
+	.plan {
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
 		gap: var(--space-12);
 		padding: var(--space-16);
-	}
-	.plan {
 		background: var(--steel);
 		clip-path: var(--cut-right);
 	}
@@ -402,14 +398,6 @@
 		padding: 2px var(--space-8);
 		border: 1px solid currentColor;
 		color: var(--signal);
-	}
-	.upgrade {
-		justify-content: space-between;
-		padding-inline: 0;
-		border-bottom: 1px solid var(--rule);
-	}
-	.upgrade button {
-		padding: 12px 16px;
 	}
 	.account-trigger {
 		position: relative;

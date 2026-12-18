@@ -6,7 +6,7 @@
 
 	async function start(text: string) {
 		try {
-			await chats.start(text);
+			return await chats.start(text);
 		} catch (err) {
 			toasts.show((err as Error).message);
 			return false;
@@ -18,7 +18,11 @@
 	<h1>Hello there!</h1>
 	<Composer
 		draft="new"
-		blocked={chats.live?.streaming ? 'Tiles is answering another chat' : ''}
+		blocked={chats.starting
+			? 'Starting chat…'
+			: chats.busy
+				? 'Tiles is answering another chat'
+				: ''}
 		onsend={start}
 	/>
 </section>
@@ -32,7 +36,7 @@
 		grid-template-columns: minmax(0, var(--thread));
 		place-content: safe center;
 		gap: 18px;
-		padding: 0 var(--gutter) var(--space-24);
+		padding: 0 var(--gutter) var(--space-12);
 		overflow-y: auto;
 	}
 
@@ -40,7 +44,8 @@
 		padding-bottom: 0;
 	}
 	footer {
-		padding: var(--space-8) var(--gutter) max(var(--space-12), env(safe-area-inset-bottom));
+		padding: var(--space-8) min(var(--gutter), var(--space-24))
+			max(var(--space-24), env(safe-area-inset-bottom));
 	}
 
 	h1 {

@@ -28,9 +28,6 @@
 </script>
 
 <div class="menu">
-  <!-- clip-path takes the drop shadow with it, so the halo is a sibling -->
-  <span class="menu__halo"></span>
-
   <div class="menu__list">
     <div class="menu__head">
       <span>Keep awake for</span>
@@ -65,82 +62,54 @@
 <style>
   .menu {
     position: absolute;
-    left: var(--pad-x);
-    right: var(--pad-x);
-    bottom: calc(100% + 6px);
+    right: 0;
+    bottom: calc(100% + 8px);
+    width: 184px;
     z-index: 2;
+    filter: drop-shadow(0 4px 6px #0003);
   }
-
-  .menu__halo {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    box-shadow: var(--shadow-float);
-  }
-
   .menu__list {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    padding: 3px 0;
-    clip-path: var(--clip-cut);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
     background: var(--steel);
+    padding: 4px;
+    box-shadow: inset 0 0 0 1px #46484f;
   }
-
-  .menu__item {
-    flex: none;
-    border: none;
-    background: transparent;
-    padding: 5px var(--pad-x);
-    color: var(--ash);
-    font-family: var(--font-ui);
-    font-size: var(--fs-body);
-    line-height: 1;
-    text-align: left;
-    white-space: nowrap;
-    transition: color var(--dur-state) ease-out;
-  }
-
-  .menu__item--lead {
-    color: var(--bone);
-  }
-
-  .menu__item:hover {
-    color: var(--signal);
-  }
-
-  .menu__item:disabled {
-    color: var(--slate);
-    opacity: 0.45;
-  }
-
   .menu__head {
-    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 7px var(--pad-x);
+    padding: 4px 8px;
     color: var(--slate);
-    font-family: var(--font-ui);
+    position: relative;
   }
-
+  .menu__head :global(.info__tip) {
+    left: auto;
+    right: 0;
+    width: 174px;
+  }
   .menu__heat {
     display: block;
-    margin-top: 1lh;
+    margin-top: 6px;
     color: var(--alert);
   }
-
   .menu__note {
-    margin: 0;
-    padding: 0 var(--pad-x) 7px;
     color: var(--alert);
-    font-family: var(--font-ui);
-    line-height: 1.35;
+    font-size: 12px;
+    line-height: 16px;
+    padding: 4px 8px;
   }
-
   .menu__rule {
-    margin: 3px 0;
-    height: var(--hairline);
-    background: var(--rule);
+    height: 1px;
+    margin: 4px 0;
+    background: #46484f;
+  }
+  .menu__item {
+    display: block;
+    text-align: left;
+    width: 100%;
+    padding: 2px 8px;
+  }
+  .menu__item:not(:disabled):hover {
+    background: #46484f;
   }
 </style>

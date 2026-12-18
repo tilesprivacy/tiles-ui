@@ -23,6 +23,7 @@ export type Turn = {
 	messages?: PiMessage[];
 	tools?: Record<string, ToolRun>;
 	phase?: Phase;
+	remote?: boolean;
 	// when the phase began, for the timer
 	since?: number;
 	// each reasoning block's start and length, by message and block index

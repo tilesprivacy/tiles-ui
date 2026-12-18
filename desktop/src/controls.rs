@@ -19,15 +19,17 @@ const INHIBIT: &str = "systemd-inhibit";
 struct Awake(Mutex<Option<Session>>);
 
 struct Session {
-    child: Child,
+    child: Option<Child>,
     until: Option<u64>,
+    remaining: Option<u32>,
 }
 
 #[derive(Serialize)]
 pub struct Controls {
     // None if systemd-inhibit is missing
-    awake: Option<bool>,
-    until: Option<u64>,
+    pub awake: Option<bool>,
+    pub paused: bool,
+    pub until: Option<u64>,
     login: bool,
 }
 
@@ -42,10 +44,7 @@ pub fn init(app: &AppHandle) {
 // stop sharing once the model is off
 fn end_dead_share(app: &AppHandle) {
     let off = inference::inference_state(app.clone()).power == Power::Off;
-    let sharing = matches!(
-        remote::remote_state(app.clone()),
-        remote::State::Sharing { .. }
-    );
+    let sharing = matches!(remote::remote_state(app.clone()), remote::State::Sharing);
     if off && sharing {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -59,38 +58,69 @@ pub fn controls(app: AppHandle) -> Controls {
     let mut session = held(&app);
     if session
         .as_mut()
-        .is_some_and(|s| matches!(s.child.try_wait(), Ok(Some(_))))
+        .is_some_and(|s| matches!(s.child.as_mut().map(Child::try_wait), Some(Ok(Some(_)))))
     {
         *session = None;
     }
     Controls {
-        awake: can_inhibit().then(|| session.is_some()),
+        awake: can_inhibit().then(|| session.as_ref().is_some_and(|s| s.child.is_some())),
+        paused: session.as_ref().is_some_and(|s| s.child.is_none()),
         until: session.as_ref().and_then(|s| s.until),
         login: login::enabled(&app),
     }
 }
 
-// returns the new state
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+fn start(seconds: Option<u32>) -> Result<Session, String> {
+    let child = inhibit(seconds).map_err(|err| err.to_string())?;
+    Ok(Session {
+        child: Some(child),
+        until: seconds.map(|s| now_ms() + u64::from(s) * 1000),
+        remaining: None,
+    })
+}
+
+fn release(mut child: Child) {
+    drop(child.stdin.take());
+    std::thread::spawn(move || child.wait());
+}
+
 #[tauri::command]
 pub fn keep_awake(app: AppHandle, on: bool, seconds: Option<u32>) -> Result<bool, String> {
-    let mut held = held(&app);
-    let next = if on {
-        let child = inhibit(seconds).map_err(|err| err.to_string())?;
-        let until = seconds.map(|s| {
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default();
-            now.as_millis() as u64 + u64::from(s) * 1000
-        });
-        Some(Session { child, until })
-    } else {
-        None
-    };
-    if let Some(Session { mut child, .. }) = std::mem::replace(&mut *held, next) {
-        drop(child.stdin.take());
-        std::thread::spawn(move || child.wait());
+    let mut session = held(&app);
+    let next = if on { Some(start(seconds)?) } else { None };
+    if let Some(child) = std::mem::replace(&mut *session, next).and_then(|s| s.child) {
+        release(child);
     }
-    Ok(held.is_some())
+    Ok(on)
+}
+
+pub fn pause_awake(app: &AppHandle, pause: bool) -> Result<(), String> {
+    let mut guard = held(app);
+    let Some(session) = guard.as_mut() else {
+        return Ok(());
+    };
+    if pause {
+        if let Some(child) = session.child.take() {
+            release(child);
+            session.remaining = session
+                .until
+                .take()
+                .map(|until| until.saturating_sub(now_ms()).div_ceil(1000) as u32);
+            if session.remaining == Some(0) {
+                *guard = None;
+            }
+        }
+    } else if session.child.is_none() {
+        *session = start(session.remaining)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]

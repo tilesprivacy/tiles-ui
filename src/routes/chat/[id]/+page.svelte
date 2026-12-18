@@ -45,6 +45,7 @@
 		<div class="bottom" bind:clientHeight={composerHeight}>
 			<Composer
 				draft={id}
+				blocked={chats.busy && !conversation.streaming ? 'Tiles is answering another chat' : ''}
 				streaming={conversation.streaming}
 				onsend={(text) => conversation?.send(text)}
 				onstop={() => conversation?.stop()}

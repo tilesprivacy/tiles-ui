@@ -1962,8 +1962,6 @@ dependencies = [
 [[package]]
 name = "ksni"
 version = "0.3.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a8d7f1e0780c380123b30566c46f273a42612eb54b607724ed99a6f7dedb332"
 dependencies = [
  "arc-swap",
  "crossbeam-queue",
@@ -2415,6 +2413,7 @@ dependencies = [
  "bitflags 2.13.2",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
 ]
 
@@ -4007,6 +4006,7 @@ dependencies = [
  "dispatch2",
  "gtk",
  "ksni",
+ "objc2-core-graphics",
  "objc2-quartz-core",
  "reqwest 0.12.28",
  "serde",

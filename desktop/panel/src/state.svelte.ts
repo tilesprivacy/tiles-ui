@@ -2,9 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export type Health =
-  | { state: "down"; reason: string }
-  | { state: "starting" }
-  | { state: "up"; version: string };
+  { state: "down"; reason: string } | { state: "starting" } | { state: "up"; version: string };
 
 export type Power = "unknown" | "off" | "starting" | "on";
 
@@ -24,9 +22,7 @@ export type Llama = {
 export type Inference = { power: Power; model: string | null; llama: Llama | null };
 
 export type Account =
-  | { state: "unknown" }
-  | { state: "none" }
-  | { state: "local"; did: string; nickname: string };
+  { state: "unknown" } | { state: "none" } | { state: "local"; did: string; nickname: string };
 
 export type Atproto =
   | { state: "unknown" }
@@ -58,10 +54,7 @@ export type Awake = {
 
 export type DevicePower = { pluggedIn: boolean; batteryPercent: number | null };
 
-export type Remote =
-  | { state: "unknown" }
-  | { state: "off" }
-  | { state: "sharing"; ticket: string };
+export type Remote = { state: "unknown" } | { state: "off" } | { state: "sharing" };
 
 export const health = $state<{ value: Health }>({ value: { state: "starting" } });
 export const inference = $state<{ value: Inference }>({

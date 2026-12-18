@@ -20,7 +20,7 @@ const GROUND: Color = Color(0x11, 0x11, 0x11, 0xff);
 
 /// traffic lights, centred in the title bar the UI draws
 #[cfg(target_os = "macos")]
-const LIGHTS_AT: (f64, f64) = (14.0, 22.5);
+const LIGHTS_AT: (f64, f64) = (14.0, 28.0);
 /// width the UI leaves for them
 #[cfg(target_os = "macos")]
 const LIGHTS_WIDTH: u32 = 84;
@@ -46,7 +46,6 @@ pub fn open(app: &AppHandle) {
 }
 
 /// the window on one of the UI's pages, like `/chat/<id>`
-#[cfg(target_os = "macos")]
 pub fn open_at(app: &AppHandle, path: &str) {
     show(app, Some(path));
 }

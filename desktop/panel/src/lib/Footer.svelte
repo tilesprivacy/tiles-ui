@@ -4,7 +4,7 @@
 
   import AwakeMenu from "./AwakeMenu.svelte";
   import Chevron from "./Chevron.svelte";
-  import CupMark from "./CupMark.svelte";
+
   import { awake } from "../state.svelte";
 
   interface Props {
@@ -106,11 +106,7 @@
 
   <div class="footer__cupwrap">
     {#if menu}
-      <button
-        class="footer__scrim"
-        tabindex="-1"
-        aria-label="Close"
-        onclick={() => (menu = false)}
+      <button class="footer__scrim" tabindex="-1" aria-label="Close" onclick={() => (menu = false)}
       ></button>
       <AwakeMenu
         {session}
@@ -134,9 +130,8 @@
       aria-expanded={menu}
       onclick={() => (menu = !menu)}
     >
-      <CupMark active={session === "running"} />
       {#if session !== "none"}
-        <span class="footer__count">{reading}</span>
+        <span class="footer__count code">{reading}</span>
       {:else}
         <span>Keep awake</span>
       {/if}
@@ -152,118 +147,60 @@
 
 <style>
   .footer {
-    --h-plate: 22px;
-
-    position: relative;
     display: flex;
     align-items: center;
+    height: 58px;
+    padding: 10px 12px;
     gap: 8px;
-    height: var(--h-nav);
-    padding: 0 var(--pad-x);
   }
-
-  /* stops either side of the panel's ring rather than crossing it, so the
-     joint is one hairline and not two stacked */
-  .footer::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: var(--hairline);
-    right: var(--hairline);
-    height: var(--hairline);
-    background: var(--rule);
-  }
-
   .footer__note {
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: var(--font-mono);
-    font-size: var(--fs-body);
-    font-variant-numeric: tabular-nums;
     color: var(--slate);
+    font: 500 12px/16px var(--font-mono);
+    letter-spacing: var(--tracking-chip);
   }
-
   .footer__note[data-alert="true"] {
     color: var(--alert);
   }
-
-  .footer__count {
-    min-width: 7ch;
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    text-align: left;
-  }
-
-  /* static, so the menu spans the footer rather than the button */
   .footer__cupwrap {
-    flex: none;
-    display: flex;
+    position: relative;
   }
-
-  .footer__scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 1;
-    border: none;
-    background: rgba(0, 0, 0, 0.5);
-    animation: footer-dim var(--dur-push) ease-out;
-  }
-
-  @keyframes footer-dim {
-    from {
-      background: transparent;
-    }
-  }
-
   .footer__cup,
   .footer__quit {
-    flex: none;
     display: flex;
     align-items: center;
-    height: var(--h-plate);
-    padding: 0 9px;
-    clip-path: var(--clip-cut);
-    border: none;
-    background: var(--steel);
-    color: var(--ash);
-    font-family: var(--font-ui);
-    font-size: var(--fs-body);
-    line-height: 1;
-    transition:
-      background var(--dur-state) ease-out,
-      color var(--dur-state) ease-out;
+    justify-content: center;
+    padding: 8px 12px;
+    gap: 12px;
   }
-
   .footer__cup {
-    --row-mark: currentColor;
-
-    gap: 6px;
     position: relative;
-    z-index: 2;
+    background: var(--steel);
+    width: 132px;
+    white-space: nowrap;
   }
-
-  .footer__cup[data-state="none"]:hover {
-    color: var(--bone);
+  .footer__cup:not(:disabled):hover {
+    background: #46484f;
   }
-
   .footer__cup[data-state="running"] {
-    background: var(--signal);
-    color: var(--void);
-  }
-
-  .footer__cup[data-state="running"]:hover {
-    background: rgba(247, 255, 97, 0.8);
-  }
-
-  .footer__cup[data-state="paused"] {
     color: var(--signal);
   }
-
-  .footer__quit:hover {
-    background: var(--signal);
-    color: var(--void);
+  .footer__cup :global(svg) {
+    height: 16px;
+    width: 16px;
+    color: inherit;
+  }
+  .footer__quit {
+    width: 52px;
+  }
+  .footer__scrim,
+  .footer__scrim:not(:disabled):hover {
+    position: fixed;
+    inset: 0;
+    background: transparent;
   }
 </style>

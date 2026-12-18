@@ -5,13 +5,13 @@
     src?: string | null;
   }
 
-  let { nickname, size = 22, src = null }: Props = $props();
+  let { nickname, size = 30, src = null }: Props = $props();
 
   const initials = $derived(
     nickname
       .split(/[.\-\s_]+/)
       .filter(Boolean)
-      .slice(0, 2)
+      .slice(0, 1)
       .map((part) => part[0].toUpperCase())
       .join("") || "?",
   );
@@ -24,11 +24,7 @@
   const ready = $derived(!!src && loaded === src);
 </script>
 
-<div
-  class="avatar"
-  data-framed={showing}
-  style="--size: {size}px; --fs: {Math.round(size * 0.4)}px"
->
+<div class="avatar" data-framed={showing} style="--size: {size}px; --fs: {size * 0.35}px">
   <span class="avatar__cell">
     {initials}
     {#if showing}
@@ -50,9 +46,10 @@
 
     flex: none;
     width: var(--size);
-    height: var(--size);
+    height: calc(var(--size) * 0.9);
+    --cut: 7px;
     padding: var(--frame-w);
-    clip-path: var(--clip-cut);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
     transition: background var(--dur-state) ease-out;
   }
 
@@ -77,8 +74,8 @@
       0 100%
     );
     background: var(--steel);
-    color: var(--row-mark, var(--ash));
-    font-family: var(--font-mono);
+    color: var(--signal);
+    font-family: var(--font-ui);
     font-size: var(--fs);
     font-weight: 500;
     letter-spacing: 0.02em;

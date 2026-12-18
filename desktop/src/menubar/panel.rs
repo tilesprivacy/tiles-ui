@@ -3,7 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use super::{sessions, tray};
-use objc2_quartz_core::kCACornerCurveContinuous;
+use objc2_core_graphics::CGMutablePath;
+use objc2_quartz_core::{CAShapeLayer, CATransaction};
 use tauri::{AppHandle, Manager};
 use tauri_nspanel::objc2_app_kit::{NSAnimatablePropertyContainer, NSAnimationContext, NSScreen};
 use tauri_nspanel::objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize};
@@ -31,8 +32,8 @@ use class::TilesPanel;
 
 pub const LABEL: &str = "panel";
 
-/// must equal `--radius-panel` in tokens.css, both clip the same edge
-const CORNER_RADIUS: f64 = 10.0;
+const SCALE: f64 = 0.85;
+const CUT: f64 = 10.0 * SCALE;
 
 const EDGE_MARGIN: f64 = 8.0;
 
@@ -89,6 +90,15 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .get_webview_window(LABEL)
         .expect("the `panel` window is declared in tauri.conf.json");
 
+    let size = window
+        .inner_size()?
+        .to_logical::<f64>(window.scale_factor()?);
+    window.set_size(tauri::LogicalSize::new(
+        size.width * SCALE,
+        size.height * SCALE,
+    ))?;
+    window.set_zoom(SCALE)?;
+
     let panel = window.to_panel::<TilesPanel>()?;
 
     // clear window, else it paints square corners behind the layer mask
@@ -109,25 +119,40 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     );
 
     panel.set_has_shadow(true);
-    round_corners(&panel);
+    cut_corner(&panel);
 
     Ok(())
 }
 
-/// cornerRadius alone leaves subviews square, masksToBounds collapses them,
-/// continuous is the squircle rather than a circular arc
-fn round_corners(panel: &PanelHandle<tauri::Wry>) {
-    let content_view = panel.content_view();
-    content_view.setWantsLayer(true);
-
-    let Some(layer) = content_view.layer() else {
-        return;
+fn cut_corner(panel: &PanelHandle<tauri::Wry>) {
+    let view = panel.content_view();
+    view.setWantsLayer(true);
+    let Some(layer) = view.layer() else { return };
+    let bounds = view.bounds();
+    let (w, h) = (bounds.size.width, bounds.size.height);
+    // the mask has its own unflipped coordinate system
+    let points = [
+        NSPoint::new(0.0, 0.0),
+        NSPoint::new(w - CUT, 0.0),
+        NSPoint::new(w, CUT),
+        NSPoint::new(w, h),
+        NSPoint::new(0.0, h),
+    ];
+    let path = CGMutablePath::new();
+    // the slice stays live through the call and a null transform is identity
+    unsafe {
+        CGMutablePath::add_lines(Some(&path), std::ptr::null(), points.as_ptr(), points.len())
     };
-
-    layer.setCornerRadius(CORNER_RADIUS);
-    layer.setMasksToBounds(true);
-    // extern static
-    layer.setCornerCurve(unsafe { kCACornerCurveContinuous });
+    CGMutablePath::close_subpath(Some(&path));
+    CATransaction::begin();
+    CATransaction::setDisableActions(true);
+    let mask = CAShapeLayer::new();
+    mask.setFrame(bounds);
+    mask.setPath(Some(&path));
+    // a fresh mask has no superlayer and cannot form a cycle
+    unsafe { layer.setMask(Some(&mask)) };
+    CATransaction::commit();
+    panel.as_panel().invalidateShadow();
 }
 
 /// an unshown WKWebView has rasterised nothing, so the first orderFront would
@@ -400,7 +425,7 @@ fn set_height(app: &AppHandle, requested: f64) {
         Some(screen) => (screen.visibleFrame().size.height - SCREEN_MARGIN).max(MIN_HEIGHT),
         None => requested.max(MIN_HEIGHT),
     };
-    let height = requested.clamp(MIN_HEIGHT, ceiling);
+    let height = (requested * SCALE).ceil().clamp(MIN_HEIGHT, ceiling);
 
     // the observer fires on every frame of the height transition, so equal
     // heights must cost nothing
@@ -416,4 +441,11 @@ fn set_height(app: &AppHandle, requested: f64) {
         ),
         true,
     );
+    cut_corner(&panel);
+}
+
+#[tauri::command]
+pub fn open_devices(app: AppHandle) {
+    hide(&app);
+    crate::window::open_at(&app, "/devices");
 }

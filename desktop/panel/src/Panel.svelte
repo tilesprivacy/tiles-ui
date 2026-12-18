@@ -2,17 +2,41 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
 
+  import DeviceView from "./views/DeviceView.svelte";
+  import { links, refreshLinks } from "./lib/devices.svelte";
   import Stack from "./lib/Stack.svelte";
   import { focus } from "./focus.svelte";
   import { nav, type ViewId } from "./nav.svelte";
-  import { connect } from "./state.svelte";
+  import { connect, health } from "./state.svelte";
   import AccountView from "./views/AccountView.svelte";
-  import AtmosphereView from "./views/AtmosphereView.svelte";
   import ModelView from "./views/ModelView.svelte";
   import RootView from "./views/RootView.svelte";
   import SessionsView from "./views/SessionsView.svelte";
 
   let root: HTMLDivElement;
+
+  function onfocus() {
+    if (!(document.activeElement instanceof HTMLInputElement)) {
+      root.focus({ preventScroll: true });
+    }
+  }
+
+  $effect(() => {
+    if (health.value.state !== "up") {
+      links.unavailable = true;
+      return;
+    }
+    void refreshLinks();
+    const refresh = () => void refreshLinks();
+    window.addEventListener("focus", refresh);
+    const timer = setInterval(() => {
+      if (document.hasFocus()) refresh();
+    }, 5000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      clearInterval(timer);
+    };
+  });
 
   onMount(() => {
     const disconnect = connect();
@@ -44,6 +68,7 @@
   // a push leaves both views registered until the animation ends
   $effect(() => {
     void nav.top;
+    document.body.scrollTop = 0;
     focus.reset();
   });
 
@@ -52,6 +77,7 @@
     switch (event.key) {
       case "Escape":
         event.preventDefault();
+        if (links.busy) return;
         if (nav.depth > 0) {
           nav.pop();
         } else {
@@ -81,19 +107,21 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onfocus} {onkeydown} />
 
-<div class="panel" bind:this={root}>
+<div class="panel" bind:this={root} tabindex="-1">
   <Stack>
     {#snippet view(id: ViewId)}
       {#if id === "account"}
         <AccountView />
       {:else if id === "atmosphere"}
-        <AtmosphereView />
+        <AccountView atmosphere />
       {:else if id === "sessions"}
         <SessionsView />
       {:else if id === "model"}
         <ModelView />
+      {:else if id === "device" || id === "revoke" || id === "stop"}
+        <DeviceView page={id} />
       {:else}
         <RootView />
       {/if}
@@ -103,12 +131,33 @@
 
 <style>
   .panel {
+    position: relative;
     width: 100%;
-    border-radius: var(--radius-panel);
-    /* the yellow masthead is a rect, the corners have to clip it */
-    overflow: hidden;
-    /* black on a dark desktop needs an edge of its own */
-    box-shadow: inset 0 0 0 var(--hairline) var(--rule);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - var(--chamfer)),
+      calc(100% - var(--chamfer)) 100%,
+      0 100%
+    );
     background: var(--panel);
+  }
+  .panel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    box-shadow: inset 0 0 0 1px var(--rule);
+    background: linear-gradient(135deg, transparent 43%, var(--rule) 44% 51%, transparent 52%) right
+      bottom / 10px 10px no-repeat;
+  }
+  :global(body) {
+    max-height: 100vh;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  :global(body::-webkit-scrollbar) {
+    display: none;
   }
 </style>

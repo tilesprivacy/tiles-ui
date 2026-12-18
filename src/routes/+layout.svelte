@@ -28,6 +28,7 @@
 	let settingsDialog = $state<ReturnType<typeof Settings>>();
 	let menuOpen = $state(false);
 	let sidebarMotion = $state<'slide' | 'push'>();
+	const lights = desktop()?.titlebar?.lights;
 	const mobile = new MediaQuery('(max-width: 767px)');
 	const sectionTitle = $derived(
 		page.url.pathname === '/models'
@@ -105,12 +106,29 @@
 		};
 	});
 
+	// the tray can start the window before the account has loaded
+	let pendingView = $state<string | null>(null);
+	$effect(() => {
+		if (!pendingView || tiles.phase !== 'ready' || !settingsDialog) return;
+		const view = pendingView;
+		pendingView = null;
+		if (view === 'account') openAccount();
+		if (view === 'chats') {
+			if (mobile.current) menuOpen = true;
+			else settings.sidebarOpen = true;
+		}
+	});
+
 	// the menu bar app routes the page without a reload
 	$effect(() => {
 		const open = (e: Event) => {
 			const path = (e as CustomEvent<string>).detail;
 			if (typeof path !== 'string' || !path.startsWith('/')) return;
 			e.preventDefault();
+			if (path === '/?view=account' && tiles.phase === 'ready') {
+				openAccount();
+				return;
+			}
 			goto(path);
 		};
 		window.addEventListener('tiles:open', open);
@@ -120,6 +138,7 @@
 	$effect(() => installSmoothScroll());
 
 	afterNavigate(() => {
+		pendingView = desktop() ? page.url.searchParams.get('view') : null;
 		menuOpen = false;
 		searching = false;
 		settingsOpen = false;
@@ -170,7 +189,8 @@
 <div
 	class="window"
 	class:chrome={!!desktop()?.titlebar && tiles.phase !== 'ready'}
-	class:mac={!!desktop()?.titlebar?.lights}
+	class:mac={!!lights}
+	style:--lights-width={lights ? lights + 'px' : undefined}
 >
 	{#if desktop()?.titlebar && tiles.phase !== 'ready'}
 		<Titlebar />
@@ -303,8 +323,25 @@
 	.header-space {
 		flex: 0 0 var(--header);
 	}
+	.mac {
+		--lights-gap: max(0px, calc(var(--lights-width) / var(--zoom) - var(--rail)));
+	}
 	.mac :global(.rail) {
-		padding-top: 36px;
+		margin-top: var(--header);
+		box-shadow: 0 calc(-1 * var(--hairline)) var(--rule);
+	}
+	.mac :global(.brand-wrap) {
+		height: 36px;
+		margin-bottom: var(--space-4);
+	}
+	.mac :global(.brand) {
+		justify-content: flex-end;
+	}
+	.mac :global(.sidebar-panel header),
+	.mac :global(.sidebar-panel h2.mono-label),
+	.mac .shell:has(:global(.sidebar-panel.collapsed)) main :global(header.frame),
+	.mac :global(dialog:has(.sidebar-panel.collapsed) header.frame) {
+		padding-left: calc(var(--lights-gap) + var(--space-12));
 	}
 	.actions {
 		--action-top: calc(var(--header) + var(--space-24));

@@ -1,4 +1,4 @@
-@import "./fonts.css";
+@import "../../../../src/lib/styles/fonts.css";
 @import "./tokens.css";
 
 * {
@@ -39,6 +39,56 @@ body {
   color: var(--bone);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  /* geist ships the weights it needs, a synthesised bold is not one of them */
+  line-height: 22px;
   font-synthesis: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+}
+button:focus-visible {
+  outline: 1px solid var(--signal);
+  outline-offset: -2px;
+}
+button:disabled {
+  opacity: 0.5;
+}
+button:not(:disabled):hover {
+  background: var(--steel);
+}
+.plate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--steel);
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+button.plate:not(:disabled):hover {
+  background: #46484f;
+}
+.label,
+.code,
+.row .when,
+.row .row__sub--mono {
+  font: 500 12px/16px var(--font-mono);
+  letter-spacing: var(--tracking-chip);
+}
+.label {
+  color: var(--slate);
+  text-transform: uppercase;
+  padding: 12px 16px 4px;
+}
+.rule {
+  height: 9px;
+  border-bottom: 1px solid var(--rule);
+}
+.error {
+  font-size: 12px;
+  color: var(--alert);
+  padding: 4px 16px;
 }

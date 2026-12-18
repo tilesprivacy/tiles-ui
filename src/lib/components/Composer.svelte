@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { DropdownMenu } from 'bits-ui';
-	import { devices } from '#lib/state/devices.svelte.ts';
+	import ComputePicker from './ComputePicker.svelte';
+	import { compute } from '#lib/state/compute.svelte.ts';
+	import { deviceName, devices } from '#lib/state/devices.svelte.ts';
 	import Icon from './Icon.svelte';
 	import ChatDisclaimer from './ChatDisclaimer.svelte';
 	import ModelChip from './ModelChip.svelte';
@@ -55,11 +56,13 @@
 	const model = $derived(models.inUse);
 	const missing = $derived(!model || !describe(model).ready);
 	const active = $derived(models.active);
-	const ready = $derived(tiles.server === 'on' && !missing && !blocked);
+	const remote = $derived(compute.connection);
+	const ready = $derived(!blocked && (remote ? remote.ready : tiles.server === 'on' && !missing));
 	// why a message can't go yet, shown when one is sent anyway
 	const why = $derived.by(() => {
 		if (ready) return '';
 		if (blocked) return blocked;
+		if (remote) return remote.error || 'Connecting to the compute device…';
 		if (tiles.server === 'off') return 'The model server is off. Start it first';
 		if (tiles.server === 'starting') return 'The model server is still starting';
 		if (active && active === model) return 'The model is still downloading';
@@ -137,7 +140,11 @@
 	}
 </script>
 
-<div class="dock" class:new-chat={key === 'new'} class:no-model={missing && tiles.server === 'on'}>
+<div
+	class="dock"
+	class:new-chat={key === 'new'}
+	class:no-model={!remote && missing && tiles.server === 'on'}
+>
 	{#if key !== 'new'}<ChatDisclaimer />{/if}
 	<form
 		class="composer tile"
@@ -173,42 +180,40 @@
 					role="region"
 					aria-label="Chat privacy"
 				>
-					<h2 class="mono-label">This chat is secure</h2>
+					<h2 class="mono-label">Chat privacy</h2>
 					<p>
-						Tiles runs the model locally. {devices.list.length
-							? 'You can share messages by link or sync them with linked devices.'
-							: 'Your messages stay on this device unless you share them.'}
+						{#if remote}
+							{deviceName(remote.device)} receives your prompt and chat history to run the model.
+						{:else}
+							Tiles runs the model locally. {devices.list.length
+								? 'You can share messages by link or sync them with linked devices.'
+								: 'Your messages stay on this device unless you share them.'}
+						{/if}
 					</p>
 				</div>
 			</div>
 
-			{#if !blocked && tiles.server === 'on'}
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger
-						class="plate ghost device-picker"
-						aria-label="Compute device: This device"
-					>
-						<Icon name="device" /><span>This device</span><Icon name="chevron" />
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Portal>
-						<DropdownMenu.Content
-							class="chat-popover compute-menu"
-							side="top"
-							align="end"
-							sideOffset={8}
-							preventScroll={false}
-						>
-							<DropdownMenu.RadioGroup value="local">
-								<DropdownMenu.RadioItem value="local" class="nav-item on">
-									This device <Icon name="check" />
-								</DropdownMenu.RadioItem>
-							</DropdownMenu.RadioGroup>
-						</DropdownMenu.Content>
-					</DropdownMenu.Portal>
-				</DropdownMenu.Root>
+			{#if !blocked}
+				<ComputePicker
+					selected={remote?.device ?? null}
+					disabled={streaming}
+					onchoose={(device) => compute.select(device)}
+				/>
 			{/if}
 			{#if blocked}
 				<span class="note muted">{blocked}</span>
+			{:else if remote}
+				{#if remote.error}
+					<button
+						type="button"
+						class="chip alert"
+						title={remote.error}
+						disabled={streaming}
+						onclick={() => remote && compute.select(remote.device)}>Reconnect</button
+					>
+				{:else}
+					<span class="chip" role="status">{remote.ready ? 'Connected' : 'Connecting…'}</span>
+				{/if}
 			{:else if tiles.server === 'off'}
 				<button type="button" class="chip alert" onclick={start}>Model server off · Start</button>
 			{:else if tiles.server === 'starting'}
@@ -261,30 +266,6 @@
 	/* leave room above the picker for the empty state */
 	.new-chat.no-model {
 		margin-top: 34px;
-	}
-	.bar :global(.device-picker) {
-		flex: none;
-	}
-	.bar :global(.device-picker[aria-expanded='false'] svg:last-child) {
-		rotate: 180deg;
-	}
-	:global(.compute-menu) {
-		padding: var(--space-8);
-		z-index: 40;
-	}
-	:global(.compute-menu .nav-item) {
-		cursor: pointer;
-		justify-content: space-between;
-		min-width: 148px;
-	}
-	@container (width < 500px) {
-		.bar :global(.device-picker span),
-		.bar :global(.device-picker svg:last-child) {
-			display: none;
-		}
-		.bar :global(.device-picker) {
-			padding-inline: var(--space-8);
-		}
 	}
 	@container (width < 350px) {
 		.bar {

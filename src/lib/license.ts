@@ -6,16 +6,31 @@ type Plan = {
 	tagline: string | null;
 	price?: string;
 	cadence?: string;
+	availabilityLabel?: string;
 	featuresIntro: string | null;
 	features: string[];
 	ctaLabel: string;
 	url?: string;
 };
 
+type Link = { label: string; url: string };
+
+export type PlanCatalog = {
+	title: string;
+	description: string;
+	plans: Plan[];
+	offline: boolean;
+	license?: { prompt: string; ctaLabel: string };
+	sponsor?: { title: string; description: string; ctaLabel: string; url?: string };
+	faq?: {
+		title: string;
+		items: { question: string; answer: string; link?: Link }[];
+	};
+	legal?: (string | Link)[];
+};
+
 export function licensePlans() {
-	return api<{ title: string; description: string; plans: Plan[]; offline: boolean }>(
-		'license/plans'
-	);
+	return api<PlanCatalog>('license/plans');
 }
 
 type License = { status: 'active' | 'revoked'; offline: boolean };
