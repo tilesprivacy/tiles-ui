@@ -154,12 +154,11 @@
 			</div>
 			<p class="muted">{detail}</p>
 		</div>
+		{#if kind === 'free' && onpage}
+			<button class="plate mono-label" onclick={() => onpage('License')}>Activate license</button>
+		{/if}
 		{#if action}
 			<button class="plate" class:mono-label={kind === 'free'} onclick={click}>{action}</button>
-		{/if}
-		{#if kind === 'free' && onpage}
-			<button class="plate mono-label" onclick={() => onpage('License')}>Enter a license key</button
-			>
 		{:else if kind === 'active'}
 			<a
 				class="plate"

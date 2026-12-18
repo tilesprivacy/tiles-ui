@@ -132,7 +132,7 @@
 		opacity: 0.5;
 	}
 	.faq {
-		margin-top: var(--space-32);
+		margin-top: calc(2 * var(--space-32));
 		overflow-wrap: anywhere;
 	}
 	.faq h3 {
