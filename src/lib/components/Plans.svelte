@@ -38,6 +38,8 @@
 				</div>
 				{#if plan.price}
 					<div class="price">{plan.price}<span class="muted">{plan.cadence ?? ''}</span></div>
+				{:else if plan.id === 'pro'}
+					<div class="coming-soon">Coming soon</div>
 				{/if}
 				{#if current}
 					<div class="plate"><Icon name="check" />{plan.ctaLabel}</div>
@@ -65,6 +67,23 @@
 	<span><Icon name="key" />Already have a license key?</span>
 	<button class="plate" onclick={onlicense}>Enter license key</button>
 </footer>
+<div class="sponsor">
+	<Icon name="heart" />
+	<div>
+		<b>Become a sponsor</b>
+		<p class="muted">
+			Support a small team building private, local-first AI that preserves user agency.
+		</p>
+	</div>
+	<a
+		class="plate mono-label"
+		href="https://github.com/sponsors/tilesprivacy"
+		target="_blank"
+		rel="noreferrer"
+	>
+		Sponsor us<Icon name="externalLink" />
+	</a>
+</div>
 
 <style>
 	h3,
@@ -82,6 +101,7 @@
 		font-weight: 600;
 		margin-bottom: var(--space-8);
 	}
+	.sponsor > :global(svg),
 	h3 :global(svg),
 	article:not(.current) h4 :global(svg) {
 		color: var(--signal);
@@ -121,6 +141,14 @@
 		gap: var(--space-4);
 		font: 400 28px/36px var(--font-ui);
 	}
+	.coming-soon {
+		font-size: 20px;
+		line-height: 28px;
+		padding-block: var(--space-4);
+	}
+	.coming-soon ~ h5 {
+		margin-top: var(--space-12);
+	}
 	.price span {
 		font: 400 var(--fs-read)/var(--lh-read) var(--font-ui);
 	}
@@ -156,8 +184,8 @@
 		margin-top: 4px;
 	}
 	footer {
-		padding-top: var(--space-16);
-		border-top: 1px solid var(--rule);
+		padding-block: var(--space-16);
+		border-bottom: var(--hairline) solid var(--rule);
 	}
 	footer span {
 		gap: var(--space-12);
@@ -167,7 +195,32 @@
 		color: var(--slate);
 	}
 	footer .plate {
+		min-width: 145px;
 		padding-inline: var(--space-16);
+	}
+	.sponsor {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--space-12);
+		margin-top: var(--space-24);
+		padding: var(--space-12) var(--space-16);
+		background: var(--steel);
+		clip-path: var(--cut-right);
+	}
+	.sponsor div {
+		flex: 1 1 180px;
+	}
+	.sponsor b {
+		font-weight: 600;
+	}
+	.sponsor p {
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
+	}
+	.sponsor .plate {
+		background: var(--lift);
+		text-decoration: none;
 	}
 	@media (max-width: 767px) {
 		article {

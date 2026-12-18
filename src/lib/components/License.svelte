@@ -88,8 +88,14 @@
 				aria-invalid={invalid}
 				placeholder={narrow ? 'ENTER OR PASTE KEY' : 'ENTER OR PASTE YOUR LICENSE KEY'}
 			/>
-			<button type="button" class="plate" disabled={checking} onclick={() => edit(!clear)}>
-				<Icon name={clear ? 'close' : 'copy'} />{clear ? 'Clear' : 'Paste'}
+			<button
+				type="button"
+				class="plate"
+				class:paste={!clear}
+				disabled={checking}
+				onclick={() => edit(!clear)}
+			>
+				<Icon name={clear ? 'close' : 'paste'} />{clear ? 'Clear' : 'Paste'}
 			</button>
 		</div>
 		<p
@@ -180,6 +186,10 @@
 	}
 	input::placeholder {
 		color: var(--slate);
+	}
+	.entry .paste {
+		min-width: 86px;
+		justify-content: flex-start;
 	}
 	.entry .plate:disabled {
 		opacity: 1;

@@ -32,7 +32,7 @@
 		grid-template-columns: minmax(0, var(--thread));
 		place-content: safe center;
 		gap: 18px;
-		padding: 0 var(--gutter) var(--space-24);
+		padding: 0 var(--gutter) var(--space-12);
 		overflow-y: auto;
 	}
 
@@ -40,7 +40,8 @@
 		padding-bottom: 0;
 	}
 	footer {
-		padding: var(--space-8) var(--gutter) max(var(--space-12), env(safe-area-inset-bottom));
+		padding: var(--space-8) min(var(--gutter), var(--space-24))
+			max(var(--space-24), env(safe-area-inset-bottom));
 	}
 
 	h1 {
