@@ -15,6 +15,12 @@
 
   let root: HTMLDivElement;
 
+  function onfocus() {
+    if (!(document.activeElement instanceof HTMLInputElement)) {
+      root.focus({ preventScroll: true });
+    }
+  }
+
   $effect(() => {
     if (health.value.state !== "up") {
       links.unavailable = true;
@@ -101,9 +107,9 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onfocus} {onkeydown} />
 
-<div class="panel" bind:this={root}>
+<div class="panel" bind:this={root} tabindex="-1">
   <Stack>
     {#snippet view(id: ViewId)}
       {#if id === "account"}

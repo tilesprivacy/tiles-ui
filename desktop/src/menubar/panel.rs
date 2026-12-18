@@ -33,7 +33,8 @@ use class::TilesPanel;
 
 pub const LABEL: &str = "panel";
 
-const CUT: f64 = 10.0;
+const SCALE: f64 = 0.85;
+const CUT: f64 = 10.0 * SCALE;
 
 const EDGE_MARGIN: f64 = 8.0;
 
@@ -89,6 +90,15 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let window = app
         .get_webview_window(LABEL)
         .expect("the `panel` window is declared in tauri.conf.json");
+
+    let size = window
+        .inner_size()?
+        .to_logical::<f64>(window.scale_factor()?);
+    window.set_size(tauri::LogicalSize::new(
+        size.width * SCALE,
+        size.height * SCALE,
+    ))?;
+    window.set_zoom(SCALE)?;
 
     let panel = window.to_panel::<TilesPanel>()?;
 
@@ -416,7 +426,7 @@ fn set_height(app: &AppHandle, requested: f64) {
         Some(screen) => (screen.visibleFrame().size.height - SCREEN_MARGIN).max(MIN_HEIGHT),
         None => requested.max(MIN_HEIGHT),
     };
-    let height = requested.clamp(MIN_HEIGHT, ceiling);
+    let height = (requested * SCALE).ceil().clamp(MIN_HEIGHT, ceiling);
 
     // the observer fires on every frame of the height transition, so equal
     // heights must cost nothing
