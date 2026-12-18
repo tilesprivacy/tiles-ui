@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { compute } from '#lib/state/compute.svelte.ts';
 	import { ApiError } from '#lib/api.ts';
 	import DeviceDialog from './DeviceDialog.svelte';
 	import Icon from './Icon.svelte';
@@ -176,6 +177,7 @@
 					if (trusted.some((d) => d.user_id === id)) return;
 				}
 				await devices.unlink(id);
+				compute.revoked(id);
 				peers = peers.filter((p) => p.user_id !== id);
 				invites = invites.filter((d) => d !== id);
 				delete synced[id];

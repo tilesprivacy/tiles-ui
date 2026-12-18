@@ -6,7 +6,7 @@
 
 	async function start(text: string) {
 		try {
-			await chats.start(text);
+			return await chats.start(text);
 		} catch (err) {
 			toasts.show((err as Error).message);
 			return false;
@@ -18,7 +18,11 @@
 	<h1>Hello there!</h1>
 	<Composer
 		draft="new"
-		blocked={chats.live?.streaming ? 'Tiles is answering another chat' : ''}
+		blocked={chats.starting
+			? 'Starting chat…'
+			: chats.busy
+				? 'Tiles is answering another chat'
+				: ''}
 		onsend={start}
 	/>
 </section>

@@ -115,7 +115,7 @@
 			{#if waiting}
 				<p class="status mono-label" role="status">
 					<span class="shimmer">
-						{tiles.model?.state === 'loaded'
+						{turn.remote || tiles.model?.state === 'loaded'
 							? 'Thinking…'
 							: `Loading ${models.inUse?.label ?? 'the model'}…`}
 					</span>
