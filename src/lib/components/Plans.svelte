@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { licensePlans } from '#lib/license.ts';
+	import { licensePlans, type PlanCatalog } from '#lib/license.ts';
 	import Icon from './Icon.svelte';
 
 	let { onlicense }: { onlicense: () => void } = $props();
@@ -19,6 +19,7 @@
 </h3>
 {#await catalog}
 	<p role="status">Loading plans…</p>
+	{@render extra()}
 {:then data}
 	<p class="muted">{data.description}</p>
 	{#if data.offline}
@@ -39,12 +40,12 @@
 				{#if plan.price}
 					<div class="price">{plan.price}<span class="muted">{plan.cadence ?? ''}</span></div>
 				{:else if plan.id === 'pro'}
-					<div class="coming-soon">Coming soon</div>
+					<div class="coming-soon">{plan.availabilityLabel ?? 'Coming soon'}</div>
 				{/if}
 				{#if current}
 					<div class="plate"><Icon name="check" />{plan.ctaLabel}</div>
 				{:else if href}
-					<a class="plate primary" {href} target="_blank" rel="noreferrer">
+					<a class="plate primary" {href} target="_blank" rel="noopener noreferrer">
 						{plan.ctaLabel}<Icon name="externalLink" />
 					</a>
 				{:else}
@@ -60,32 +61,137 @@
 			</article>
 		{/each}
 	</div>
+	{@render extra(data)}
 {:catch}
 	{@render retry('Couldn’t load plans.')}
+	{@render extra()}
 {/await}
-<footer class="row">
-	<span><Icon name="key" />Already have a license key?</span>
-	<button class="plate" onclick={onlicense}>Enter license key</button>
-</footer>
-<div class="sponsor">
-	<Icon name="heart" />
-	<div>
-		<b>Become a sponsor</b>
-		<p class="muted">
-			Support a small team building private, local-first AI that preserves user agency.
-		</p>
+
+{#snippet extra(data?: PlanCatalog)}
+	{@const license = data?.license}
+	{@const sponsor = data?.sponsor}
+	{@const sponsorUrl = data?.offline
+		? undefined
+		: sponsor
+			? sponsor.url
+			: 'https://github.com/sponsors/tilesprivacy'}
+	<footer class="row">
+		<span><Icon name="key" />{license?.prompt ?? 'Already have a license key?'}</span>
+		<button class="plate" onclick={onlicense}>{license?.ctaLabel ?? 'Enter license key'}</button>
+	</footer>
+	<div class="sponsor">
+		<Icon name="heart" />
+		<div>
+			<b>{sponsor?.title ?? 'Become a sponsor'}</b>
+			<p class="muted">
+				{sponsor?.description ??
+					'Support a small team building private, local-first AI that preserves user agency.'}
+			</p>
+		</div>
+		<a
+			class="plate mono-label"
+			href={sponsorUrl}
+			aria-disabled={!sponsorUrl}
+			target="_blank"
+			rel="noopener noreferrer"
+		>
+			{sponsor?.ctaLabel ?? 'Sponsor us'}<Icon name="externalLink" />
+		</a>
 	</div>
-	<a
-		class="plate mono-label"
-		href="https://github.com/sponsors/tilesprivacy"
-		target="_blank"
-		rel="noreferrer"
-	>
-		Sponsor us<Icon name="externalLink" />
-	</a>
-</div>
+	{#if data?.faq}
+		<div class="faq">
+			<h3>{data.faq.title}</h3>
+			{#each data.faq.items as item}
+				<details>
+					<summary>{item.question}<Icon name="chevron" size={12} /></summary>
+					<div class="answer">
+						<p class="muted">{item.answer}</p>
+						{#if item.link && !data?.offline}
+							<a href={item.link.url} target="_blank" rel="noopener noreferrer">
+								{item.link.label}<Icon name="externalLink" size={14} />
+							</a>
+						{/if}
+					</div>
+				</details>
+			{/each}
+		</div>
+	{/if}
+	{#if data?.legal}
+		<p class="terms muted">
+			{#each data.legal as part}{#if typeof part === 'string'}{part}{:else if data?.offline}{part.label}{:else}<a
+						href={part.url}
+						target="_blank"
+						rel="noopener noreferrer">{part.label}</a
+					>{/if}{/each}
+		</p>
+	{/if}
+{/snippet}
 
 <style>
+	.sponsor .plate[aria-disabled='true'] {
+		opacity: 0.5;
+	}
+	.faq {
+		margin-top: var(--space-32);
+		overflow-wrap: anywhere;
+	}
+	.faq h3 {
+		margin-bottom: var(--space-16);
+	}
+	details {
+		border-top: var(--hairline) solid var(--rule);
+	}
+	details:last-child {
+		border-bottom: var(--hairline) solid var(--rule);
+	}
+	summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-16);
+		padding: var(--space-16) 0;
+		cursor: pointer;
+		list-style: none;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary:hover {
+		color: var(--slate);
+	}
+	summary :global(svg) {
+		flex: none;
+		color: var(--slate);
+		transition: rotate var(--dur-push) var(--ease-push);
+	}
+	details[open] summary :global(svg) {
+		rotate: 180deg;
+	}
+	.answer {
+		padding: 0 var(--space-24) var(--space-16) 0;
+		user-select: text;
+	}
+	.answer a {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-4);
+		margin-top: var(--space-12);
+	}
+	.answer a,
+	.terms a {
+		text-underline-offset: 3px;
+	}
+	.answer a:hover,
+	.terms a:hover {
+		color: var(--signal);
+	}
+	.terms {
+		margin-top: var(--space-24);
+		text-align: center;
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
+	}
+
 	h3,
 	h4,
 	.row,
