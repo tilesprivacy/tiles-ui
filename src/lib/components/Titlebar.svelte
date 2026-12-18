@@ -20,21 +20,18 @@
 	const mac = lights > 0;
 	const win = bar && getCurrentWindow();
 	let maximized = $state(false);
-	let fullscreen = $state(false);
 
 	$effect(() => {
-		if (!win) return;
+		if (!win || mac) return;
 		const check = async () => {
 			maximized = await win.isMaximized();
-			// no traffic lights in full screen
-			if (mac) fullscreen = await win.isFullscreen();
 		};
 		void check();
 		const resized = win.onResized(check);
-		const inference = !mac && listen('inference://state', () => void tiles.ping());
+		const inference = listen('inference://state', () => void tiles.ping());
 		return () => {
 			void resized.then((unlisten) => unlisten());
-			if (inference) void inference.then((unlisten) => unlisten());
+			void inference.then((unlisten) => unlisten());
 		};
 	});
 
@@ -95,7 +92,7 @@
 	{/each}
 {/snippet}
 
-<header class:frame={ready} style:--lights="{fullscreen ? 0 : lights}px" use:dragsWindow>
+<header class:frame={ready} use:dragsWindow>
 	{@render buttons(left)}
 	{#if ready}
 		<button
@@ -139,7 +136,7 @@
 		z-index: 30;
 		height: var(--titlebar);
 		gap: 2px;
-		padding-inline: max(6px, calc(var(--lights) / var(--zoom))) 6px;
+		padding-inline: max(6px, calc(var(--lights-width, 0px) / var(--zoom))) 6px;
 		color: var(--slate);
 	}
 	header:not(.frame) button {

@@ -61,6 +61,9 @@
 			</article>
 		{/each}
 	</div>
+	{#if data.footnote}
+		<p class="footnote muted">* {data.footnote}</p>
+	{/if}
 	{@render extra(data)}
 {:catch}
 	{@render retry('Couldn’t load plans.')}
@@ -102,13 +105,22 @@
 		<div class="faq">
 			<h3>{data.faq.title}</h3>
 			{#each data.faq.items as item}
+				{@const link = !data.offline && item.link}
 				<details>
 					<summary>{item.question}<Icon name="chevron" size={12} /></summary>
 					<div class="answer">
-						<p class="muted">{item.answer}</p>
-						{#if item.link && !data?.offline}
-							<a href={item.link.url} target="_blank" rel="noopener noreferrer">
-								{item.link.label}<Icon name="externalLink" size={14} />
+						{#if link && item.answer.includes(link.label)}
+							{@const [before, after] = item.answer.split(link.label)}
+							<p class="muted">
+								{before}<a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a
+								>{after}
+							</p>
+						{:else}
+							<p class="muted">{item.answer}</p>
+						{/if}
+						{#if link && !item.answer.includes(link.label)}
+							<a href={link.url} target="_blank" rel="noopener noreferrer">
+								{link.label}<Icon name="externalLink" size={14} />
 							</a>
 						{/if}
 					</div>
@@ -130,6 +142,11 @@
 <style>
 	.sponsor .plate[aria-disabled='true'] {
 		opacity: 0.5;
+	}
+	.footnote {
+		margin-top: var(--space-16);
+		font-size: var(--fs-body);
+		line-height: var(--lh-small);
 	}
 	.faq {
 		margin-top: calc(2 * var(--space-32));
@@ -171,7 +188,7 @@
 		padding: 0 var(--space-24) var(--space-16) 0;
 		user-select: text;
 	}
-	.answer a {
+	.answer > a {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-4);
