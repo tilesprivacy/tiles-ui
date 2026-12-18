@@ -6,7 +6,6 @@
 	// Mac menu bar panel's parts
 	import Chevron from '#panel/lib/Chevron.svelte';
 	import Chip from '#panel/lib/Chip.svelte';
-	import CopyMark from '#panel/lib/CopyMark.svelte';
 	import CupMark from '#panel/lib/CupMark.svelte';
 	import Masthead, { type Mode } from '#panel/lib/Masthead.svelte';
 	import ProviderMark from '#panel/lib/ProviderMark.svelte';
@@ -32,7 +31,6 @@
 	// pending requests
 	let request = $state<'on' | 'off' | null>(null);
 	let wanted = $state<boolean | null>(null);
-	let copied = $state(false);
 	let sawStarting = false;
 
 	const up = $derived(health.state === 'up');
@@ -63,8 +61,6 @@
 			.join(' · ')
 	);
 	const sharing = $derived(remote.state === 'sharing' ? remote : null);
-	const short = (text: string) =>
-		text.length > 30 ? `${text.slice(0, 20)}…${text.slice(-8)}` : text;
 
 	$effect(() => {
 		const stops = [
@@ -128,12 +124,6 @@
 		} catch {
 			wanted = null;
 		}
-	}
-
-	async function copy(ticket: string) {
-		await navigator.clipboard.writeText(ticket);
-		copied = true;
-		setTimeout(() => (copied = false), 1200);
 	}
 
 	// a fresh panel each time, back on its first view
@@ -206,27 +196,12 @@
 			{#snippet trailing()}
 				<Switch
 					on={on && (wanted ?? sharing !== null)}
-					disabled={!on}
-					size="small"
-					glow={false}
+					disabled={!on || remote.state === 'unknown' || wanted !== null}
 					label="Remote inference"
 					onchange={share}
 				/>
 			{/snippet}
 		</Row>
-		{#if on && sharing}
-			<Row key="Ticket" mono title={short(sharing.ticket)} onselect={() => copy(sharing.ticket)}>
-				{#snippet inline()}
-					<CopyMark {copied} />
-				{/snippet}
-			</Row>
-		{:else if on && wanted}
-			<Row key="Ticket">
-				{#snippet inline()}
-					<span class="skeleton" aria-label="Getting a ticket"></span>
-				{/snippet}
-			</Row>
-		{/if}
 	</Zone>
 
 	<Zone label="This computer">
@@ -234,8 +209,6 @@
 			{#snippet trailing()}
 				<Switch
 					on={login}
-					size="small"
-					glow={false}
 					label="Start at login"
 					onchange={async () => (login = await invoke<boolean>('start_at_login', { on: !login }))}
 				/>
@@ -347,26 +320,6 @@
 	/* no pointer cursor in a menu */
 	[popover] :global(*) {
 		cursor: default;
-	}
-
-	.skeleton {
-		width: 186px;
-		height: 11px;
-		background: var(--slate);
-		opacity: 0.5;
-		animation: pulse 1.4s ease-in-out infinite;
-	}
-
-	@keyframes pulse {
-		50% {
-			opacity: 0.75;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.skeleton {
-			animation: none;
-		}
 	}
 
 	footer {

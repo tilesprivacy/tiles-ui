@@ -46,7 +46,6 @@ pub fn open(app: &AppHandle) {
 }
 
 /// the window on one of the UI's pages, like `/chat/<id>`
-#[cfg(target_os = "macos")]
 pub fn open_at(app: &AppHandle, path: &str) {
     show(app, Some(path));
 }

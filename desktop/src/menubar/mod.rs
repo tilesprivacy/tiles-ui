@@ -3,10 +3,6 @@
 
 #[cfg(target_os = "macos")]
 mod about;
-#[cfg_attr(
-    target_os = "linux",
-    expect(dead_code, reason = "only the Mac panel reads it")
-)]
 pub mod account;
 #[cfg_attr(
     target_os = "linux",
@@ -18,6 +14,7 @@ pub mod awake;
 #[cfg(target_os = "macos")]
 pub mod clipboard;
 pub mod daemon;
+pub mod devices;
 pub mod inference;
 #[cfg(target_os = "macos")]
 mod lid;
@@ -28,10 +25,6 @@ pub mod paths;
 #[cfg(target_os = "macos")]
 mod quit;
 pub mod remote;
-#[cfg_attr(
-    target_os = "linux",
-    expect(dead_code, reason = "only the Mac panel reads it")
-)]
 pub mod sessions;
 #[cfg(target_os = "macos")]
 mod tray;

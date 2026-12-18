@@ -5,7 +5,6 @@ use std::time::{Duration, Instant};
 use super::{sessions, tray};
 use objc2_core_graphics::CGMutablePath;
 use objc2_quartz_core::{CAShapeLayer, CATransaction};
-use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tauri_nspanel::objc2_app_kit::{NSAnimatablePropertyContainer, NSAnimationContext, NSScreen};
 use tauri_nspanel::objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize};
@@ -449,37 +448,4 @@ fn set_height(app: &AppHandle, requested: f64) {
 pub fn open_devices(app: AppHandle) {
     hide(&app);
     crate::window::open_at(&app, "/devices");
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
-pub struct LinkedDevice {
-    user_id: String,
-    username: Option<String>,
-}
-
-#[tauri::command]
-pub async fn linked_devices() -> Result<Vec<LinkedDevice>, String> {
-    #[derive(serde::Deserialize)]
-    struct Response {
-        data: Vec<LinkedDevice>,
-    }
-    let response = super::remote::post("peers/list-linked-devices", json!({})).await?;
-    let body = response.text().await.map_err(|e| e.to_string())?;
-    serde_json::from_str::<Response>(&body)
-        .map(|response| response.data)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn sync_device(app: AppHandle, did: String) -> Result<(), String> {
-    super::remote::post("net/start-network", json!({})).await?;
-    super::remote::post("net/sync-with-device", json!({"handle": did})).await?;
-    sessions::refresh(&app).await;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn revoke_device(did: String) -> Result<(), String> {
-    super::remote::post("peers/revoke", json!({"peer_did": did})).await?;
-    Ok(())
 }

@@ -106,12 +106,29 @@
 		};
 	});
 
+	// the tray can start the window before the account has loaded
+	let pendingView = $state<string | null>(null);
+	$effect(() => {
+		if (!pendingView || tiles.phase !== 'ready' || !settingsDialog) return;
+		const view = pendingView;
+		pendingView = null;
+		if (view === 'account') openAccount();
+		if (view === 'chats') {
+			if (mobile.current) menuOpen = true;
+			else settings.sidebarOpen = true;
+		}
+	});
+
 	// the menu bar app routes the page without a reload
 	$effect(() => {
 		const open = (e: Event) => {
 			const path = (e as CustomEvent<string>).detail;
 			if (typeof path !== 'string' || !path.startsWith('/')) return;
 			e.preventDefault();
+			if (path === '/?view=account' && tiles.phase === 'ready') {
+				openAccount();
+				return;
+			}
 			goto(path);
 		};
 		window.addEventListener('tiles:open', open);
@@ -121,6 +138,7 @@
 	$effect(() => installSmoothScroll());
 
 	afterNavigate(() => {
+		pendingView = desktop() ? page.url.searchParams.get('view') : null;
 		menuOpen = false;
 		searching = false;
 		settingsOpen = false;
@@ -313,8 +331,11 @@
 		box-shadow: 0 calc(-1 * var(--hairline)) var(--rule);
 	}
 	.mac :global(.brand-wrap) {
-		height: 48px;
+		height: 36px;
 		margin-bottom: var(--space-4);
+	}
+	.mac :global(.brand) {
+		justify-content: flex-end;
 	}
 	.mac :global(.sidebar-panel header),
 	.mac :global(.sidebar-panel h2.mono-label),
